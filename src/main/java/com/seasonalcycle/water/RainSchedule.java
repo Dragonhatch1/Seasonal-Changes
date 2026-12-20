@@ -4,8 +4,8 @@ package com.seasonalcycle.water;
 public final class RainSchedule {
 
     private static final int COLUMNS = 256;
-    /** Caps rain at 512 blocks, two chunks' worth, per second across the world. */
-    private static final int MIN_TICKS_PER_LOADED_CHUNK = 10;
+    /** Caps rain at just under 30 blocks per second across the world: one chunk's worth every 171 ticks. */
+    private static final int MIN_TICKS_PER_LOADED_CHUNK = 171;
     /** The stretched interval moves in one-minute steps so it stays steady as chunks load and unload. */
     private static final int STEP = 1200;
 

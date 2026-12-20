@@ -21,8 +21,8 @@ public class RainScheduleTest {
 
     @Test
     public void intervalStretchesWhenManyChunksAreLoaded() {
-        assertEquals(600, RainSchedule.interval(600, 60));
-        assertEquals(6000, RainSchedule.interval(600, 600));
-        assertEquals(12000, RainSchedule.interval(12000, 600));
+        assertEquals(600, RainSchedule.interval(600, 3));
+        assertEquals(103200, RainSchedule.interval(600, 600));
+        assertEquals(120000, RainSchedule.interval(120000, 600));
     }
 }

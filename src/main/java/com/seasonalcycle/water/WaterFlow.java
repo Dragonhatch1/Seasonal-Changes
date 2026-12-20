@@ -154,6 +154,10 @@ public final class WaterFlow {
     private static boolean levelAtDistance(WaterGrid grid, int x, int y, int z, int amount, int radius, Random random) {
         if (amount < 2) return false;
 
+        // Only the top of a slope searches: a block with a side neighbour one unit lower. Every slope has one, so
+        // slopes still level out, while water at rest, which is most of it, skips the search entirely.
+        if (!hasSideNeighbour(grid, x, y, z, amount - 1)) return false;
+
         Search search = SEARCH.get();
         search.begin(radius);
         int offset = random.nextInt(4);
@@ -179,6 +183,13 @@ public final class WaterFlow {
                 }
                 if (depth + 1 < radius) search.add(next, depth + 1);
             }
+        }
+        return false;
+    }
+
+    private static boolean hasSideNeighbour(WaterGrid grid, int x, int y, int z, int amount) {
+        for (int[] side : SIDES) {
+            if (grid.amount(x + side[0], y, z + side[1]) == amount) return true;
         }
         return false;
     }

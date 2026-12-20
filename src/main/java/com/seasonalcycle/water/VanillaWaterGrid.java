@@ -4,11 +4,15 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 
 /** The world as seen by vanilla water. */
 public class VanillaWaterGrid implements WaterGrid {
 
     private final World world;
+
+    /** The last chunk read. Flow searches stay close together, so this saves most chunk lookups. */
+    private Chunk lastChunk;
 
     public VanillaWaterGrid(World world) {
         this.world = world;
@@ -16,12 +20,26 @@ public class VanillaWaterGrid implements WaterGrid {
 
     @Override
     public int amount(int x, int y, int z) {
-        // Unloaded chunks act as walls so that flowing water never loads or generates terrain.
-        if (y < 0 || y >= world.getHeight() || !world.blockExists(x, y, z)) return -1;
+        if (y < 0 || y >= world.getHeight()) return -1;
 
-        Block block = world.getBlock(x, y, z);
-        if (isVanillaWater(block)) return VanillaWater.unitsFromMeta(world.getBlockMetadata(x, y, z));
+        // Unloaded chunks act as walls so that flowing water never loads or generates terrain.
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        if (chunk == null) return -1;
+
+        Block block = chunk.getBlock(x & 15, y, z & 15);
+        if (isVanillaWater(block)) return VanillaWater.unitsFromMeta(chunk.getBlockMetadata(x & 15, y, z & 15));
         return canWashAway(block) ? 0 : -1;
+    }
+
+    /** The chunk at these chunk coordinates, or null if it is not loaded. Never loads one. */
+    private Chunk loadedChunk(int chunkX, int chunkZ) {
+        Chunk chunk = lastChunk;
+        if (chunk != null && chunk.xPosition == chunkX && chunk.zPosition == chunkZ) return chunk;
+
+        if (!world.getChunkProvider()
+            .chunkExists(chunkX, chunkZ)) return null;
+        lastChunk = world.getChunkFromChunkCoords(chunkX, chunkZ);
+        return lastChunk;
     }
 
     @Override
