@@ -40,8 +40,10 @@ public class VanillaWaterGrid implements WaterGrid {
         int meta = VanillaWater.metaFromUnits(amount);
         if (water && world.getBlockMetadata(x, y, z) == meta) return;
 
-        world.setBlock(x, y, z, Blocks.flowing_water, meta, 3);
-        world.scheduleBlockUpdate(x, y, z, Blocks.flowing_water, Blocks.flowing_water.tickRate(world));
+        // Always still water: it flows through its own scheduled ticks, so it never needs swapping to flowing and
+        // back, which would cost the client a redraw each time. Neighbouring still water only schedules a tick.
+        world.setBlock(x, y, z, Blocks.water, meta, 3);
+        world.scheduleBlockUpdate(x, y, z, Blocks.water, Blocks.water.tickRate(world));
     }
 
     @Override

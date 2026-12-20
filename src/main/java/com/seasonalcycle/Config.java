@@ -7,7 +7,7 @@ import net.minecraftforge.common.config.Configuration;
 public final class Config {
 
     public static boolean rainEnabled = true;
-    public static int rainSecondsPerLevel = 300;
+    public static int rainSecondsPerLevel = 1200;
 
     private Config() {}
 

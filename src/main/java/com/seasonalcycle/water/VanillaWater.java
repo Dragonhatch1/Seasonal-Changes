@@ -20,7 +20,8 @@ public final class VanillaWater {
 
         boolean moved = WaterFlow.update(new VanillaWaterGrid(world), x, y, z, MAX_UNITS, SEARCH_RADIUS, random);
 
-        // Water at rest goes back to the still block. A neighbour change wakes it again.
+        // Flowing water from vanilla (buckets, world generation) becomes still once at rest, so a neighbour change can
+        // wake it again. Water this mod places is already still.
         if (!moved && world.getBlock(x, y, z) == Blocks.flowing_water) {
             world.setBlock(x, y, z, Blocks.water, world.getBlockMetadata(x, y, z), 2);
         }

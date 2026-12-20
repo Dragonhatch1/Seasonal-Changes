@@ -1,10 +1,7 @@
 package com.seasonalcycle.water;
 
-import java.util.ArrayDeque;
-import java.util.HashSet;
-import java.util.Queue;
+import java.util.Arrays;
 import java.util.Random;
-import java.util.Set;
 
 /**
  * Flow rules for one water block. No water is ever created or destroyed, and every move either lowers water or evens it
@@ -13,6 +10,7 @@ import java.util.Set;
 public final class WaterFlow {
 
     private static final int[][] SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    private static final ThreadLocal<Search> SEARCH = ThreadLocal.withInitial(Search::new);
 
     private WaterFlow() {}
 
@@ -88,20 +86,22 @@ public final class WaterFlow {
      * and moves there. Every such move ends lower, so it cannot wander forever.
      */
     private static boolean drainToDrop(WaterGrid grid, int x, int y, int z, int max, int radius, Random random) {
-        Queue<int[]> open = new ArrayDeque<int[]>();
-        Set<Long> seen = new HashSet<Long>();
-        open.add(new int[] { x, z, 0 });
-        seen.add(key(x, z));
+        Search search = SEARCH.get();
+        search.begin(radius);
         int offset = random.nextInt(4);
 
-        while (!open.isEmpty()) {
-            int[] cell = open.remove();
+        while (search.hasNext()) {
+            int cell = search.next();
+            int depth = search.depth[cell];
             for (int i = 0; i < 4; i++) {
                 int[] side = SIDES[(i + offset) % 4];
-                int nx = cell[0] + side[0];
-                int nz = cell[1] + side[1];
-                if (!seen.add(key(nx, nz))) continue;
+                int dx = search.dx(cell) + side[0];
+                int dz = search.dz(cell) + side[1];
+                int next = search.index(dx, dz);
+                if (!search.visit(next)) continue;
 
+                int nx = x + dx;
+                int nz = z + dz;
                 int other = grid.amount(nx, y, nz);
                 if (other < 0 || other > 1) continue;
                 if (other == 0 && grid.minimumEntry(nx, y, nz) > 1) continue;
@@ -113,7 +113,7 @@ public final class WaterFlow {
                         return true;
                     }
                 }
-                if (cell[2] + 1 < radius) open.add(new int[] { nx, nz, cell[2] + 1 });
+                if (depth + 1 < radius) search.add(next, depth + 1);
             }
         }
         return false;
@@ -154,20 +154,22 @@ public final class WaterFlow {
     private static boolean levelAtDistance(WaterGrid grid, int x, int y, int z, int amount, int radius, Random random) {
         if (amount < 2) return false;
 
-        Queue<int[]> open = new ArrayDeque<int[]>();
-        Set<Long> seen = new HashSet<Long>();
-        open.add(new int[] { x, z, 0 });
-        seen.add(key(x, z));
+        Search search = SEARCH.get();
+        search.begin(radius);
         int offset = random.nextInt(4);
 
-        while (!open.isEmpty()) {
-            int[] cell = open.remove();
+        while (search.hasNext()) {
+            int cell = search.next();
+            int depth = search.depth[cell];
             for (int i = 0; i < 4; i++) {
                 int[] side = SIDES[(i + offset) % 4];
-                int nx = cell[0] + side[0];
-                int nz = cell[1] + side[1];
-                if (!seen.add(key(nx, nz))) continue;
+                int dx = search.dx(cell) + side[0];
+                int dz = search.dz(cell) + side[1];
+                int next = search.index(dx, dz);
+                if (!search.visit(next)) continue;
 
+                int nx = x + dx;
+                int nz = z + dz;
                 int other = grid.amount(nx, y, nz);
                 if (other < 0 || other == 0 && grid.minimumEntry(nx, y, nz) > 1) continue;
                 if (other <= amount - 2) {
@@ -175,13 +177,82 @@ public final class WaterFlow {
                     grid.setAmount(x, y, z, amount - 1);
                     return true;
                 }
-                if (cell[2] + 1 < radius) open.add(new int[] { nx, nz, cell[2] + 1 });
+                if (depth + 1 < radius) search.add(next, depth + 1);
             }
         }
         return false;
     }
 
-    private static long key(int x, int z) {
-        return ((long) x << 32) | (z & 0xFFFFFFFFL);
+    /**
+     * Breadth-first search state over the square of columns around the searching block, reused between searches so
+     * they allocate nothing. Cells are numbered by their offset from the start. One per thread.
+     */
+    private static final class Search {
+
+        private int extent = -1;
+        private int width;
+        private int[] queue;
+        private int[] depth;
+        private int[] seen;
+        private int stamp;
+        private int head;
+        private int tail;
+
+        /** Starts a new search from offset (0, 0), sized for the given radius. */
+        void begin(int radius) {
+            // A search looks one step past its last queued cell, so the square needs at least one cell of margin.
+            int needed = Math.max(radius, 1);
+            if (needed != extent) {
+                extent = needed;
+                width = 2 * extent + 1;
+                int cells = width * width;
+                queue = new int[cells];
+                depth = new int[cells];
+                seen = new int[cells];
+                stamp = 0;
+            }
+            // Bumping the stamp forgets every earlier visit without clearing the array.
+            if (++stamp == 0) {
+                Arrays.fill(seen, 0);
+                stamp = 1;
+            }
+            head = 0;
+            tail = 0;
+            int start = index(0, 0);
+            visit(start);
+            add(start, 0);
+        }
+
+        int index(int dx, int dz) {
+            return (dx + extent) * width + dz + extent;
+        }
+
+        int dx(int cell) {
+            return cell / width - extent;
+        }
+
+        int dz(int cell) {
+            return cell % width - extent;
+        }
+
+        /** Marks a cell seen. Returns false if it already was. */
+        boolean visit(int cell) {
+            if (seen[cell] == stamp) return false;
+            seen[cell] = stamp;
+            return true;
+        }
+
+        void add(int cell, int cellDepth) {
+            depth[cell] = cellDepth;
+            queue[tail++] = cell;
+        }
+
+        boolean hasNext() {
+            return head < tail;
+        }
+
+        int next() {
+            return queue[head++];
+        }
     }
 }
