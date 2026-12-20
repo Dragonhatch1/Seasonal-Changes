@@ -1,0 +1,32 @@
+package com.seasonalcycle;
+
+import com.seasonalcycle.water.CommandWater;
+import com.seasonalcycle.water.RainHandler;
+
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
+
+@Mod(
+    modid = SeasonalCycle.MODID,
+    version = Tags.VERSION,
+    name = "Seasonal Cycle",
+    acceptedMinecraftVersions = "[1.7.10]")
+public class SeasonalCycle {
+
+    public static final String MODID = "seasonalcycle";
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new RainHandler());
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new CommandWater());
+    }
+}

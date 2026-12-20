@@ -1,0 +1,15 @@
+package com.seasonalcycle.water;
+
+/** The view of the world used by {@link WaterFlow}. */
+public interface WaterGrid {
+
+    /** Units of water at a position: 0 if water could enter it, -1 if it is blocked. */
+    int amount(int x, int y, int z);
+
+    void setAmount(int x, int y, int z, int amount);
+
+    /** The least water that may enter an empty position. Higher than 1 where a shallow film must not wash away. */
+    default int minimumEntry(int x, int y, int z) {
+        return 1;
+    }
+}

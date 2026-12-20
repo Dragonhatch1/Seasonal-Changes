@@ -1,0 +1,1 @@
+commands.seasonalwater.usage=/water <add|remove> <radius 0-32> [units 1-64]

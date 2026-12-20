@@ -1,0 +1,11 @@
+{
+    "required": true,
+    "minVersion": "0.8.5",
+    "package": "com.seasonalcycle.mixins",
+    "refmap": "mixins.seasonalcycle.refmap.json",
+    "target": "@env(DEFAULT)",
+    "compatibilityLevel": "JAVA_8",
+    "mixins": ["MixinBlockDynamicLiquid", "MixinItemBucket"],
+    "client": [],
+    "server": []
+}
