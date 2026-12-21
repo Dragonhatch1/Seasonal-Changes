@@ -25,7 +25,7 @@ public class RainHandler {
         WorldServer world = (WorldServer) event.world;
         if (!Config.rainEnabled || world.provider.hasNoSky || !world.isRaining()) return;
 
-        WaterGrid grid = new VanillaWaterGrid(world);
+        VanillaWaterGrid grid = new VanillaWaterGrid(world);
 
         // Copied because placing water may load further chunks.
         List<?> chunks = new ArrayList<Object>(world.theChunkProviderServer.loadedChunks);
@@ -35,7 +35,7 @@ public class RainHandler {
         }
     }
 
-    private void rainOnChunk(World world, WaterGrid grid, Chunk chunk, int interval) {
+    private void rainOnChunk(World world, VanillaWaterGrid grid, Chunk chunk, int interval) {
         int originX = chunk.xPosition << 4;
         int originZ = chunk.zPosition << 4;
 
@@ -50,12 +50,16 @@ public class RainHandler {
         }
     }
 
-    private void rainOnColumn(World world, WaterGrid grid, int x, int z) {
+    private void rainOnColumn(World world, VanillaWaterGrid grid, int x, int z) {
         // Water placed at the edge of loaded terrain would pull in more chunks.
         if (!world.doChunksNearChunkExist(x, 0, z, 1)) return;
 
         // The space above the highest block that stops rain: solid ground or water.
         int y = world.getPrecipitationHeight(x, z);
+        // Rain on the sea raises the shared sea level instead (see SeaLevel), the same everywhere.
+        if (grid.isSea(x, y - 1, z) || grid.isSea(x, y, z)) return;
+        // An ocean not yet brought to the current level. Lakes a lowered sea left behind are not sea and do fill.
+        if (grid.isSeaSurface(x, y - 1, z) && !SeaLevel.caughtUp(world, x >> 4, z >> 4)) return;
         BiomeGenBase biome = world.getBiomeGenForCoords(x, z);
         if (!biome.canSpawnLightningBolt() || biome.getFloatTemperature(x, y, z) < 0.15F) return;
 

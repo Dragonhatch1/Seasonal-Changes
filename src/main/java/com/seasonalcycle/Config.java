@@ -12,6 +12,13 @@ public final class Config {
     public static int waterBudgetMillis = 5;
     public static int waterMaxChangesPerTick = 2000;
     public static int waterTicksPerStep = 1;
+    public static boolean seaEnabled = true;
+    public static int seaSecondsPerLevel = 1200;
+    public static int seaMaxRiseBlocks = 8;
+    public static int seaMaxDropBlocks = 2;
+    public static boolean seaKeepTrappedLakes = true;
+    public static int seaSurfaceY = 62;
+    public static int seaCatchUpMillis = 3;
 
     private Config() {}
 
@@ -56,6 +63,52 @@ public final class Config {
             1,
             86400,
             "Seconds of rain it takes to add one water level (1/8 of a block) to every block open to the sky. Takes longer when many chunks are loaded.");
+
+        seaEnabled = configuration.getBoolean(
+            "enabled",
+            "sea",
+            seaEnabled,
+            "Whether the overworld has one shared sea level that rain raises. Needs the cellular water engine.");
+        seaSecondsPerLevel = configuration.getInt(
+            "secondsPerLevel",
+            "sea",
+            seaSecondsPerLevel,
+            1,
+            864000,
+            "Seconds of rain it takes to raise the sea by one water level (1/8 of a block), wherever players are.");
+        seaMaxRiseBlocks = configuration.getInt(
+            "maxRiseBlocks",
+            "sea",
+            seaMaxRiseBlocks,
+            0,
+            64,
+            "Highest the sea can rise, in blocks above normal.");
+        seaMaxDropBlocks = configuration.getInt(
+            "maxDropBlocks",
+            "sea",
+            seaMaxDropBlocks,
+            0,
+            32,
+            "Lowest the sea can fall, in blocks below normal. A lower sea uncovers shallows and drains river mouths.");
+        seaKeepTrappedLakes = configuration.getBoolean(
+            "keepTrappedLakes",
+            "sea",
+            seaKeepTrappedLakes,
+            "When the sea drops, leave the water a rim holds in as a lake that rain can fill, instead of draining it. Each chunk is checked once, over the three by three chunks around it, so basins wider than that still drain.");
+        seaSurfaceY = configuration.getInt(
+            "surfaceY",
+            "sea",
+            seaSurfaceY,
+            1,
+            250,
+            "Y of the top block of normal ocean water. 62 in vanilla world generation.");
+        seaCatchUpMillis = configuration.getInt(
+            "catchUpMillis",
+            "sea",
+            seaCatchUpMillis,
+            1,
+            40,
+            "Most milliseconds per tick spent bringing loaded oceans to a changed sea level.");
 
         if (configuration.hasChanged()) {
             configuration.save();

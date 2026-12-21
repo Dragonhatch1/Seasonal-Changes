@@ -9,6 +9,8 @@ public interface WaterGrid {
         DRAIN,
         SHARE,
         LEVEL,
+        /** The sea filling land beside it, or being brought to a changed level. */
+        SEA,
         OTHER
     }
 

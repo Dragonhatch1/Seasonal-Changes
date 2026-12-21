@@ -155,7 +155,8 @@ public class CellularWater {
                 cells.dropChunk(x >> 4, z >> 4);
                 continue;
             }
-            VanillaWater.step(world, grid, x, y, z, world.rand);
+            if (grid.isSea(x, y, z)) grid.seaStep(x, y, z);
+            else VanillaWater.step(world, grid, x, y, z, world.rand);
             if ((++updates & 15) == 0 && System.nanoTime() >= deadline) break;
         }
 

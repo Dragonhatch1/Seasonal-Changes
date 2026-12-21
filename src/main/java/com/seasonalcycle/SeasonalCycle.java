@@ -3,8 +3,10 @@ package com.seasonalcycle;
 import net.minecraftforge.common.MinecraftForge;
 
 import com.seasonalcycle.water.CellularWater;
+import com.seasonalcycle.water.CommandSeaLevel;
 import com.seasonalcycle.water.CommandWater;
 import com.seasonalcycle.water.RainHandler;
+import com.seasonalcycle.water.SeaLevel;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -33,10 +35,17 @@ public class SeasonalCycle {
             .bus()
             .register(water);
         MinecraftForge.EVENT_BUS.register(water);
+
+        SeaLevel sea = new SeaLevel();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(sea);
+        MinecraftForge.EVENT_BUS.register(sea);
     }
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new CommandWater());
+        event.registerServerCommand(new CommandSeaLevel());
     }
 }

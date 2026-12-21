@@ -25,8 +25,19 @@ public class VanillaWaterGrid implements WaterGrid {
     /** The last chunk read. Flow searches stay close together, so this saves most chunk lookups. */
     private Chunk lastChunk;
 
+    /** Whether this world has a shared sea level, and its surface in water units, as of this grid's creation. */
+    private final boolean sea;
+    private final int seaSurface;
+    private final int seaTop;
+    private final int seaBottom;
+
     public VanillaWaterGrid(World world) {
         this.world = world;
+        sea = SeaLevel.active(world);
+        int level = SeaLevel.level(world);
+        seaSurface = SeaLevel.surfaceUnits(Config.seaSurfaceY, level);
+        seaTop = SeaLevel.topY(seaSurface);
+        seaBottom = SeaLevel.bottomY(Config.seaSurfaceY, level);
     }
 
     @Override
@@ -37,9 +48,153 @@ public class VanillaWaterGrid implements WaterGrid {
         Chunk chunk = loadedChunk(x >> 4, z >> 4);
         if (chunk == null) return -1;
 
+        int real = realAmount(chunk, x, y, z);
+        if (real >= 0 && isSea(chunk, x, y, z)) return SeaLevel.amountAt(seaSurface, y);
+        return real;
+    }
+
+    /** The water actually in the world here, ignoring the sea level. */
+    private static int realAmount(Chunk chunk, int x, int y, int z) {
         Block block = chunk.getBlock(x & 15, y, z & 15);
         if (isVanillaWater(block)) return VanillaWater.unitsFromMeta(chunk.getBlockMetadata(x & 15, y, z & 15));
         return canWashAway(block) ? 0 : -1;
+    }
+
+    private int realAmount(int x, int y, int z) {
+        if (y < 0 || y >= world.getHeight()) return -1;
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        return chunk == null ? -1 : realAmount(chunk, x, y, z);
+    }
+
+    // ---- The sea -----------------------------------------------------------------------------------------------
+
+    /**
+     * Whether water could be here and it belongs to the sea: an ocean column, from the normal surface (or the sea's
+     * own top, when it is below normal) up to the sea level, with nothing but water above. The sea is not simulated: it
+     * keeps its level, so water flowing into it is
+     * taken in and water it gives to the land is replaced.
+     */
+    public boolean isSea(int x, int y, int z) {
+        if (!sea || y < seaBottom || y > seaTop || y >= world.getHeight()) return false;
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        return chunk != null && realAmount(chunk, x, y, z) >= 0 && isSea(chunk, x, y, z);
+    }
+
+    private boolean isSea(Chunk chunk, int x, int y, int z) {
+        return sea && y >= seaBottom && y <= seaTop && isOceanColumn(chunk, x, z) && isOpenAbove(chunk, x, y, z);
+    }
+
+    /**
+     * Whether rain landing on top of this block would land on the sea, even an ocean not yet brought to the current
+     * level: an ocean column whose top water lies between the lowest and highest the sea can be.
+     */
+    public boolean isSeaSurface(int x, int y, int z) {
+        if (!sea || y < Config.seaSurfaceY - Config.seaMaxDropBlocks
+            || y > Config.seaSurfaceY + Config.seaMaxRiseBlocks + 1
+            || y >= world.getHeight()) return false;
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        return chunk != null && isVanillaWater(chunk.getBlock(x & 15, y, z & 15)) && isOceanColumn(chunk, x, z);
+    }
+
+    private boolean isOceanColumn(Chunk chunk, int x, int z) {
+        return SeaLevel.isOcean(chunk.getBiomeGenForWorldCoords(x & 15, z & 15, world.getWorldChunkManager()));
+    }
+
+    /** Whether only water lies between this position and the sky. Roofs and overhangs keep the sea out. */
+    private static boolean isOpenAbove(Chunk chunk, int x, int y, int z) {
+        int top = chunk.getPrecipitationHeight(x & 15, z & 15);
+        for (int above = y + 1; above < top; above++) {
+            if (!isVanillaWater(chunk.getBlock(x & 15, above, z & 15))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Moves the sea at a position of it: corrects its own water if it differs, and fills each side neighbour that is
+     * not sea and is two or more units lower up to the sea's level. The filled land then spreads further by the normal
+     * rules, which wake this block again whenever it drops.
+     */
+    void seaStep(int x, int y, int z) {
+        int level = SeaLevel.amountAt(seaSurface, y);
+        cause(Cause.SEA);
+        correct(x, y, z, level);
+
+        for (int[] side : NEIGHBOURS) {
+            if (side[1] != 0) continue;
+            int nx = x + side[0];
+            int nz = z + side[2];
+            if (isSea(nx, y, nz)) {
+                // Fills holes such as a bucket taken out, but leaves oceans that have yet to catch up to that.
+                if (SeaLevel.caughtUp(world, nx >> 4, nz >> 4)) correct(nx, y, nz, level);
+                continue;
+            }
+            int other = realAmount(nx, y, nz);
+            if (other < 0 || other > level - 2) continue;
+            if (other == 0 && level < minimumEntry(nx, y, nz)) continue;
+            write(nx, y, nz, level, false);
+        }
+    }
+
+    /** Sets sea water to the sea's level without waking anything. */
+    private void correct(int x, int y, int z, int level) {
+        int real = realAmount(x, y, z);
+        if (real >= 0 && real != level) write(x, y, z, level, true);
+    }
+
+    /**
+     * Brings one column of a changed sea to the current level, from scanBottom up to scanTop, and wakes the
+     * land beside any change. Columns that are not ocean are left alone.
+     */
+    void catchUpColumn(Chunk chunk, int x, int z, int scanBottom, int scanTop, int keepBelow) {
+        if (!sea || !isOceanColumn(chunk, x, z)) return;
+        cause(Cause.SEA);
+
+        int top = Math.min(scanTop, world.getHeight() - 1);
+        for (int y = Math.max(0, scanBottom); y <= top; y++) {
+            // Water above the sea that a rim holds in stays as a lake: ordinary water, which rain can fill.
+            if (y > seaTop && y < keepBelow) continue;
+            if (!isOpenAbove(chunk, x, y, z)) continue;
+            int real = realAmount(chunk, x, y, z);
+            if (real < 0) continue;
+            // Above the sea is water a higher sea left behind.
+            int target = y <= seaTop ? SeaLevel.amountAt(seaSurface, y) : 0;
+            if (real == target) continue;
+
+            write(x, y, z, target, true);
+            wakeShore(x, y, z);
+        }
+    }
+
+    /**
+     * The lowest y water could stand at in this column: just above its ground, beneath any water. 0 in an unloaded
+     * chunk, which then counts as draining.
+     */
+    int floorAt(int x, int z) {
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        if (chunk == null) return 0;
+        int y = chunk.getPrecipitationHeight(x & 15, z & 15);
+        while (y > 0) {
+            Block block = chunk.getBlock(x & 15, y - 1, z & 15);
+            if (!isVanillaWater(block) && block.getMaterial() != Material.air) break;
+            y--;
+        }
+        return y;
+    }
+
+    /** After a quiet change to the sea, wakes the land water beside it, and the sea itself if it borders land. */
+    private void wakeShore(int x, int y, int z) {
+        boolean bordersLand = false;
+        for (int[] side : NEIGHBOURS) {
+            int nx = x + side[0];
+            int ny = y + side[1];
+            int nz = z + side[2];
+            if (isSea(nx, ny, nz)) continue;
+            Block block = loadedBlock(nx, ny, nz);
+            if (block == null) continue;
+            if (isVanillaWater(block)) CellularWater.wake(world, nx, ny, nz);
+            if (side[1] == 0 && realAmount(nx, ny, nz) >= 0) bordersLand = true;
+        }
+        if (bordersLand && isVanillaWater(world.getBlock(x, y, z))) CellularWater.wake(world, x, y, z);
     }
 
     /** The chunk at these chunk coordinates, or null if it is not loaded. Never loads one. */
@@ -55,6 +210,16 @@ public class VanillaWaterGrid implements WaterGrid {
 
     @Override
     public void setAmount(int x, int y, int z, int amount) {
+        // The sea keeps its level: water flowing into it is taken in, water it gives away is replaced.
+        if (isSea(x, y, z)) return;
+        write(x, y, z, amount, false);
+    }
+
+    /**
+     * Writes water to the world. A quiet write is for the sea: it tells no neighbour and wakes no water, since whole
+     * oceans change at once and only their shores need waking.
+     */
+    private void write(int x, int y, int z, int amount, boolean quiet) {
         Block block = world.getBlock(x, y, z);
         boolean water = isVanillaWater(block);
 
@@ -62,8 +227,8 @@ public class VanillaWaterGrid implements WaterGrid {
             if (water) {
                 changes++;
                 flips[cause.ordinal()]++;
-                world.setBlock(x, y, z, Blocks.air, 0, 3);
-                if (Config.cellularWater) wakeAround(x, y, z);
+                world.setBlock(x, y, z, Blocks.air, 0, quiet ? 2 : 3);
+                if (Config.cellularWater && !quiet) wakeAround(x, y, z);
             }
             return;
         }
@@ -87,11 +252,12 @@ public class VanillaWaterGrid implements WaterGrid {
             && VanillaWater.isClear(world.getBlockMetadata(x, y, z)) == VanillaWater.isClear(meta)) {
             // Only the depth changed and light passes as before: skip setBlock, which always recalculates it.
             world.setBlockMetadataWithNotify(x, y, z, meta, 2);
-            notifyDryNeighbours(x, y, z);
         } else {
-            world.setBlock(x, y, z, Blocks.water, meta, 3);
+            // Neighbours (cables, buses, crops, redstone) are told only when water appears, not when its depth or
+            // clarity changes: nothing beside water reacts to how deep it is. Water neighbours are woken below.
+            world.setBlock(x, y, z, Blocks.water, meta, water || quiet ? 2 : 3);
         }
-        wakeAround(x, y, z);
+        if (!quiet) wakeAround(x, y, z);
     }
 
     /** Blocks written so far. */
@@ -123,19 +289,6 @@ public class VanillaWaterGrid implements WaterGrid {
     private void wakeIfWater(int x, int y, int z) {
         Block block = loadedBlock(x, y, z);
         if (block != null && isVanillaWater(block)) CellularWater.wake(world, x, y, z);
-    }
-
-    /** Tells torches, redstone, lava and the like that the water beside them changed. */
-    private void notifyDryNeighbours(int x, int y, int z) {
-        for (int[] side : NEIGHBOURS) {
-            int nx = x + side[0];
-            int ny = y + side[1];
-            int nz = z + side[2];
-            Block block = loadedBlock(nx, ny, nz);
-            if (block != null && block != Blocks.air && !isVanillaWater(block)) {
-                world.notifyBlockOfNeighborChange(nx, ny, nz, Blocks.water);
-            }
-        }
     }
 
     /** The block here, or null if outside the world or in an unloaded chunk. */
