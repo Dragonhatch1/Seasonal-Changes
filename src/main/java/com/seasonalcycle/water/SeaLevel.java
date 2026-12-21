@@ -335,6 +335,15 @@ public class SeaLevel {
 
         long deadline = System.nanoTime() + Config.seaCatchUpMillis * 1000000L;
         VanillaWaterGrid grid = new VanillaWaterGrid(world);
+        grid.batchClientSync();
+        try {
+            catchUpChunks(state, level, due, grid, deadline);
+        } finally {
+            grid.flushClientSync();
+        }
+    }
+
+    private static void catchUpChunks(State state, int level, List<Chunk> due, VanillaWaterGrid grid, long deadline) {
         for (Chunk chunk : due) {
             int originX = chunk.xPosition << 4;
             int originZ = chunk.zPosition << 4;

@@ -37,6 +37,9 @@ public class VanillaWaterGrid implements WaterGrid {
     private int bursts;
     private int lightChecksSkipped;
 
+    /** Set while quiet writes are batched for clients, see {@link #batchClientSync}. */
+    private SectionSync sync;
+
     /** The last chunk read. Flow searches stay close together, so this saves most chunk lookups. */
     private Chunk lastChunk;
 
@@ -243,7 +246,7 @@ public class VanillaWaterGrid implements WaterGrid {
                 changes++;
                 flips[cause.ordinal()]++;
                 countChunkChange(x, z);
-                place(x, y, z, block, Blocks.air, 0, quiet ? 2 : 3);
+                place(x, y, z, block, Blocks.air, 0, quiet ? quietFlags(x, y, z) : 3);
                 if (Config.cellularWater && !quiet) wakeAround(x, y, z);
             }
             return;
@@ -268,13 +271,33 @@ public class VanillaWaterGrid implements WaterGrid {
         if (block == Blocks.water
             && VanillaWater.isClear(world.getBlockMetadata(x, y, z)) == VanillaWater.isClear(meta)) {
             // Only the depth changed and light passes as before: skip setBlock, which always recalculates it.
-            world.setBlockMetadataWithNotify(x, y, z, meta, 2);
+            world.setBlockMetadataWithNotify(x, y, z, meta, quiet ? quietFlags(x, y, z) : 2);
         } else {
             // Neighbours (cables, buses, crops, redstone) are told only when water appears, not when its depth or
             // clarity changes: nothing beside water reacts to how deep it is. Water neighbours are woken below.
-            place(x, y, z, block, Blocks.water, meta, water || quiet ? 2 : 3);
+            place(x, y, z, block, Blocks.water, meta, quiet ? quietFlags(x, y, z) : water ? 2 : 3);
         }
         if (!quiet) wakeAround(x, y, z);
+    }
+
+    /**
+     * From now on, quiet writes tell clients nothing until {@link #flushClientSync}, which sends each chunk's changes
+     * at once. For sea catch-up, which rewrites whole chunks.
+     */
+    void batchClientSync() {
+        if (sync == null) sync = new SectionSync(world);
+    }
+
+    /** Tells clients about the quiet writes batched so far. */
+    void flushClientSync() {
+        if (sync != null) sync.flush();
+    }
+
+    /** Block flags for a quiet write: clients only, or nothing yet while batching. */
+    private int quietFlags(int x, int y, int z) {
+        if (sync == null) return 2;
+        sync.changed(x, y, z);
+        return 0;
     }
 
     /**
