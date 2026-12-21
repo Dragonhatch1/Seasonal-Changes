@@ -1,0 +1,51 @@
+package com.seasonalchanges;
+
+import net.minecraftforge.common.MinecraftForge;
+
+import com.seasonalchanges.water.CellularWater;
+import com.seasonalchanges.water.CommandSeaLevel;
+import com.seasonalchanges.water.CommandWater;
+import com.seasonalchanges.water.RainHandler;
+import com.seasonalchanges.water.SeaLevel;
+
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
+
+@Mod(
+    modid = SeasonalChanges.MODID,
+    version = Tags.VERSION,
+    name = "Seasonal Changes",
+    acceptedMinecraftVersions = "[1.7.10]")
+public class SeasonalChanges {
+
+    public static final String MODID = "seasonalchanges";
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new RainHandler());
+
+        // World ticks come on the FML bus, chunk and world events on the Forge bus.
+        CellularWater water = new CellularWater();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(water);
+        MinecraftForge.EVENT_BUS.register(water);
+
+        SeaLevel sea = new SeaLevel();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(sea);
+        MinecraftForge.EVENT_BUS.register(sea);
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new CommandWater());
+        event.registerServerCommand(new CommandSeaLevel());
+    }
+}
