@@ -5,8 +5,6 @@ import java.util.Random;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
 
-import com.seasonalchanges.Config;
-
 /** Finite behaviour for vanilla water. */
 public final class VanillaWater {
 
@@ -16,13 +14,12 @@ public final class VanillaWater {
 
     private VanillaWater() {}
 
-    public static void tick(World world, int x, int y, int z, Random random) {
-        // World generation runs block updates immediately and recursively, which finite flow would overflow.
+    public static void tick(World world, int x, int y, int z) {
+        // World generation runs block updates immediately; water in terrain still being generated is left alone.
         if (world.scheduledUpdatesAreImmediate) return;
 
         // The cellular engine does its own scheduling; a block update only tells it where to look.
-        if (Config.cellularWater) CellularWater.wake(world, x, y, z);
-        else step(world, new VanillaWaterGrid(world), x, y, z, random);
+        CellularWater.wake(world, x, y, z);
     }
 
     /** Moves the water at one position by one step. */

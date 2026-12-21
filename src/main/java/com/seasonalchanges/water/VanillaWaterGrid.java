@@ -251,7 +251,7 @@ public class VanillaWaterGrid implements WaterGrid {
                 flips[cause.ordinal()]++;
                 countChunkChange(x, z);
                 place(x, y, z, block, Blocks.air, 0, quiet ? quietFlags(x, y, z) : 3);
-                if (Config.cellularWater && !quiet) wakeAround(x, y, z);
+                if (!quiet) wakeAround(x, y, z);
             }
             return;
         }
@@ -267,11 +267,6 @@ public class VanillaWaterGrid implements WaterGrid {
 
         // Always still water: it never needs swapping to flowing and back, which would cost the client a redraw each
         // time. Neighbouring still water only gets woken.
-        if (!Config.cellularWater) {
-            world.setBlock(x, y, z, Blocks.water, meta, 3);
-            world.scheduleBlockUpdate(x, y, z, Blocks.water, Blocks.water.tickRate(world));
-            return;
-        }
         if (block == Blocks.water
             && VanillaWater.isClear(world.getBlockMetadata(x, y, z)) == VanillaWater.isClear(meta)) {
             // Only the depth changed and light passes as before: skip setBlock, which always recalculates it.

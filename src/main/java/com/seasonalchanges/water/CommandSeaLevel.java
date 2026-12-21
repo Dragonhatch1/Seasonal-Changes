@@ -52,9 +52,7 @@ public class CommandSeaLevel extends CommandBase {
     public void processCommand(ICommandSender sender, String[] args) {
         World world = sender.getEntityWorld();
         if (!SeaLevel.active(world)) {
-            say(
-                sender,
-                "No shared sea level here. It needs sea.enabled, the cellular water engine, and the overworld.");
+            say(sender, "No shared sea level here. It needs sea.enabled and the overworld.");
             return;
         }
         if (args.length == 0) {

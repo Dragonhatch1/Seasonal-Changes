@@ -23,6 +23,6 @@ public class MixinBlockDynamicLiquid {
         if (((Block) (Object) this).getMaterial() != Material.water) return;
 
         ci.cancel();
-        VanillaWater.tick(world, x, y, z, random);
+        VanillaWater.tick(world, x, y, z);
     }
 }

@@ -10,7 +10,6 @@ public final class Config {
     public static int rainRaindropIntervalTicks = 24000;
     public static boolean rainLimitByLoadedChunks = false;
     public static int rainPlayerRadiusChunks = 0;
-    public static boolean cellularWater = true;
     public static int waterBudgetMillis = 5;
     public static int waterMaxChangesPerTick = 2000;
     public static int waterTicksPerStep = 1;
@@ -29,14 +28,6 @@ public final class Config {
     public static void synchronizeConfiguration(File configFile) {
         Configuration configuration = new Configuration(configFile);
 
-        cellularWater = !configuration
-            .getString(
-                "engine",
-                "water",
-                "cellular",
-                "Which water engine to use: cellular, or legacy (one block update per water block).",
-                new String[] { "cellular", "legacy" })
-            .equals("legacy");
         waterBudgetMillis = configuration.getInt(
             "budgetMillis",
             "water",
@@ -96,7 +87,7 @@ public final class Config {
             "enabled",
             "sea",
             seaEnabled,
-            "Whether the overworld has one shared sea level that rain raises. Needs the cellular water engine.");
+            "Whether the overworld has one shared sea level that rain raises.");
         seaSecondsPerLevel = configuration.getInt(
             "secondsPerLevel",
             "sea",

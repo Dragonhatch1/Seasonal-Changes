@@ -9,8 +9,6 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 
-import com.seasonalchanges.Config;
-
 /** Debug command that adds or removes water on the exposed surface around the sender. */
 public class CommandWater extends CommandBase {
 
@@ -38,8 +36,7 @@ public class CommandWater extends CommandBase {
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
         if (args.length == 1 && args[0].equals("stats")) {
-            String stats = Config.cellularWater ? CellularWater.stats(sender.getEntityWorld())
-                : "Stats need the cellular water engine";
+            String stats = CellularWater.stats(sender.getEntityWorld());
             for (String line : stats.split("\n")) sender.addChatMessage(new ChatComponentText(line));
             return;
         }

@@ -149,7 +149,7 @@ public class CellularWater {
     @SubscribeEvent
     public void onWorldTick(TickEvent.WorldTickEvent event) {
         World world = event.world;
-        if (event.phase != TickEvent.Phase.END || world.isRemote || !Config.cellularWater) return;
+        if (event.phase != TickEvent.Phase.END || world.isRemote) return;
 
         takeLoaded();
         Simulation simulation = simulation(world);

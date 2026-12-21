@@ -156,10 +156,7 @@ public class SeaLevel {
 
     /** Whether this world has a shared sea level. */
     public static boolean active(World world) {
-        return Config.seaEnabled && Config.cellularWater
-            && world != null
-            && !world.isRemote
-            && world.provider.dimensionId == 0;
+        return Config.seaEnabled && world != null && !world.isRemote && world.provider.dimensionId == 0;
     }
 
     /** Units above normal (negative below), or 0 where there is no shared sea level. Server thread only. */
