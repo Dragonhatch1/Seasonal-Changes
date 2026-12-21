@@ -1,5 +1,8 @@
 package com.seasonalcycle;
 
+import net.minecraftforge.common.MinecraftForge;
+
+import com.seasonalcycle.water.CellularWater;
 import com.seasonalcycle.water.CommandWater;
 import com.seasonalcycle.water.RainHandler;
 
@@ -23,6 +26,13 @@ public class SeasonalCycle {
         FMLCommonHandler.instance()
             .bus()
             .register(new RainHandler());
+
+        // World ticks come on the FML bus, chunk and world events on the Forge bus.
+        CellularWater water = new CellularWater();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(water);
+        MinecraftForge.EVENT_BUS.register(water);
     }
 
     @Mod.EventHandler

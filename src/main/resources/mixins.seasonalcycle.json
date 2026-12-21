@@ -5,7 +5,7 @@
     "refmap": "mixins.seasonalcycle.refmap.json",
     "target": "@env(DEFAULT)",
     "compatibilityLevel": "JAVA_8",
-    "mixins": ["MixinBlockDynamicLiquid", "MixinBlockStaticLiquid", "MixinItemBucket"],
+    "mixins": ["MixinBlockLiquid", "MixinBlockDynamicLiquid", "MixinBlockStaticLiquid", "MixinItemBucket"],
     "client": [],
     "server": []
 }

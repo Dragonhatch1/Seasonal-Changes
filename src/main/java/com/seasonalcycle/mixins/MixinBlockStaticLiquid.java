@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.seasonalcycle.Config;
+import com.seasonalcycle.water.CellularWater;
 import com.seasonalcycle.water.VanillaWater;
 
 /**
@@ -29,7 +31,8 @@ public class MixinBlockStaticLiquid {
         if (self.getMaterial() != Material.water) return;
 
         ci.cancel();
-        world.scheduleBlockUpdate(x, y, z, self, self.tickRate(world));
+        if (Config.cellularWater) CellularWater.wake(world, x, y, z);
+        else world.scheduleBlockUpdate(x, y, z, self, self.tickRate(world));
     }
 
     @Inject(method = "updateTick", at = @At("HEAD"), cancellable = true)

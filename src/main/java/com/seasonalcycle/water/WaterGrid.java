@@ -3,6 +3,15 @@ package com.seasonalcycle.water;
 /** The view of the world used by {@link WaterFlow}. */
 public interface WaterGrid {
 
+    /** The flow rule behind a change, for statistics. */
+    enum Cause {
+        FALL,
+        DRAIN,
+        SHARE,
+        LEVEL,
+        OTHER
+    }
+
     /** Units of water at a position: 0 if water could enter it, -1 if it is blocked. */
     int amount(int x, int y, int z);
 
@@ -12,4 +21,7 @@ public interface WaterGrid {
     default int minimumEntry(int x, int y, int z) {
         return 1;
     }
+
+    /** Names the flow rule that the following changes belong to. */
+    default void cause(Cause cause) {}
 }

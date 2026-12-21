@@ -1,0 +1,143 @@
+package com.seasonalcycle.water;
+
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * The positions whose water might still move, grouped by chunk. Work is done in passes: cells woken during a pass wait
+ * for the next one, so water advances one step per pass however many ticks a pass takes.
+ */
+final class ActiveCells {
+
+    private static final class ChunkCells {
+
+        final int chunkX;
+        final int chunkZ;
+
+        /** Cells left in the current pass. */
+        int[] current = new int[16];
+        int currentSize;
+        int currentRead;
+
+        /** Cells waiting for the next pass, without duplicates. */
+        int[] next = new int[16];
+        int nextSize;
+        final BitSet queued = new BitSet();
+
+        ChunkCells(int chunkX, int chunkZ) {
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+        }
+
+        void add(int cell) {
+            if (queued.get(cell)) return;
+            queued.set(cell);
+            if (nextSize == next.length) next = Arrays.copyOf(next, nextSize * 2);
+            next[nextSize++] = cell;
+        }
+
+        void startPass() {
+            int[] spare = current;
+            current = next;
+            currentSize = nextSize;
+            currentRead = 0;
+            next = spare;
+            nextSize = 0;
+            queued.clear();
+        }
+    }
+
+    private final Map<Long, ChunkCells> chunks = new LinkedHashMap<Long, ChunkCells>();
+    private final ArrayDeque<ChunkCells> pass = new ArrayDeque<ChunkCells>();
+
+    private static Long key(int chunkX, int chunkZ) {
+        return (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+    }
+
+    private ChunkCells chunk(int chunkX, int chunkZ) {
+        Long key = key(chunkX, chunkZ);
+        ChunkCells cells = chunks.get(key);
+        if (cells == null) {
+            cells = new ChunkCells(chunkX, chunkZ);
+            chunks.put(key, cells);
+        }
+        return cells;
+    }
+
+    /** Queues a position for the next pass. y must be 0 to 255. */
+    void add(int x, int y, int z) {
+        chunk(x >> 4, z >> 4).add(y << 8 | (z & 15) << 4 | x & 15);
+    }
+
+    boolean passDone() {
+        return pass.isEmpty();
+    }
+
+    /** Starts a pass over everything queued. Call only when the last one is done. False if nothing is waiting. */
+    boolean beginPass() {
+        for (Iterator<ChunkCells> it = chunks.values()
+            .iterator(); it.hasNext();) {
+            ChunkCells cells = it.next();
+            if (cells.nextSize == 0) {
+                it.remove();
+                continue;
+            }
+            cells.startPass();
+            pass.add(cells);
+        }
+        return !pass.isEmpty();
+    }
+
+    /** Takes the next position of the current pass into {x, y, z}. False once the pass is done. */
+    boolean poll(int[] position) {
+        while (!pass.isEmpty()) {
+            ChunkCells cells = pass.peek();
+            if (cells.currentRead >= cells.currentSize) {
+                pass.poll();
+                continue;
+            }
+            int cell = cells.current[cells.currentRead++];
+            position[0] = (cells.chunkX << 4) + (cell & 15);
+            position[1] = cell >> 8;
+            position[2] = (cells.chunkZ << 4) + (cell >> 4 & 15);
+            return true;
+        }
+        return false;
+    }
+
+    void dropChunk(int chunkX, int chunkZ) {
+        ChunkCells cells = chunks.remove(key(chunkX, chunkZ));
+        if (cells != null) pass.remove(cells);
+    }
+
+    /** A chunk's waiting positions in the form {@link #load} takes, or null if there are none. */
+    int[] save(int chunkX, int chunkZ) {
+        ChunkCells cells = chunks.get(key(chunkX, chunkZ));
+        if (cells == null) return null;
+
+        BitSet all = (BitSet) cells.queued.clone();
+        for (int i = cells.currentRead; i < cells.currentSize; i++) all.set(cells.current[i]);
+        if (all.isEmpty()) return null;
+
+        int[] saved = new int[all.cardinality()];
+        int count = 0;
+        for (int cell = all.nextSetBit(0); cell >= 0; cell = all.nextSetBit(cell + 1)) saved[count++] = cell;
+        return saved;
+    }
+
+    void load(int chunkX, int chunkZ, int[] saved) {
+        ChunkCells cells = chunk(chunkX, chunkZ);
+        for (int cell : saved) cells.add(cell & 0xFFFF);
+    }
+
+    /** Positions waiting, counting one twice if it is in both this pass and the next. */
+    int size() {
+        int size = 0;
+        for (ChunkCells cells : chunks.values()) size += cells.currentSize - cells.currentRead + cells.nextSize;
+        return size;
+    }
+}

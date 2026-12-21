@@ -11,6 +11,8 @@ public final class WaterFlow {
 
     private static final int[][] SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
     private static final ThreadLocal<Search> SEARCH = ThreadLocal.withInitial(Search::new);
+    /** Water this shallow falls straight to where it lands. */
+    private static final int DRIP_UNITS = 2;
 
     private WaterFlow() {}
 
@@ -36,9 +38,34 @@ public final class WaterFlow {
 
         int moved = Math.min(amount, max - below);
         if (below == 0 && moved < grid.minimumEntry(x, y - 1, z)) return amount;
+        grid.cause(WaterGrid.Cause.FALL);
+
+        // A thin drip lands in one move rather than one block per step: every block it passed through would otherwise
+        // turn to water and back, and each of those makes the client relight the column.
+        if (below == 0 && amount <= DRIP_UNITS && grid.minimumEntry(x, y - 1, z) <= 1) {
+            land(grid, x, y - 1, z, amount, max);
+            grid.setAmount(x, y, z, 0);
+            return 0;
+        }
         grid.setAmount(x, y - 1, z, below + moved);
         grid.setAmount(x, y, z, amount - moved);
         return amount - moved;
+    }
+
+    /**
+     * Places a drip entering the open block at y where it comes to rest: down through any air below, then into water
+     * beneath that if it has room. Stops above anything it would have to wash away, which the normal fall handles.
+     */
+    private static void land(WaterGrid grid, int x, int y, int z, int units, int max) {
+        while (grid.amount(x, y - 1, z) == 0 && grid.minimumEntry(x, y - 1, z) <= 1) y--;
+
+        int below = grid.amount(x, y - 1, z);
+        if (below > 0 && below < max) {
+            int moved = Math.min(units, max - below);
+            grid.setAmount(x, y - 1, z, below + moved);
+            units -= moved;
+        }
+        if (units > 0) grid.setAmount(x, y, z, units);
     }
 
     /** Evens out with every side neighbour holding at least two units less. */
@@ -69,6 +96,7 @@ public final class WaterFlow {
             }
         }
         if (count == 0) return false;
+        grid.cause(WaterGrid.Cause.SHARE);
 
         int each = total / (count + 1);
         int remainder = total % (count + 1);
@@ -108,7 +136,8 @@ public final class WaterFlow {
                 if (other == 0) {
                     int below = grid.amount(nx, y - 1, nz);
                     if (below >= 0 && below < max) {
-                        grid.setAmount(nx, y, nz, 1);
+                        grid.cause(WaterGrid.Cause.DRAIN);
+                        land(grid, nx, y, nz, 1, max);
                         grid.setAmount(x, y, z, 0);
                         return true;
                     }
@@ -177,6 +206,7 @@ public final class WaterFlow {
                 int other = grid.amount(nx, y, nz);
                 if (other < 0 || other == 0 && grid.minimumEntry(nx, y, nz) > 1) continue;
                 if (other <= amount - 2) {
+                    grid.cause(WaterGrid.Cause.LEVEL);
                     grid.setAmount(nx, y, nz, other + 1);
                     grid.setAmount(x, y, z, amount - 1);
                     return true;

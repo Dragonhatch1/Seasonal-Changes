@@ -91,6 +91,44 @@ public class WaterFlowTest {
     }
 
     @Test
+    public void dripLandsInOneMove() {
+        Box box = new Box(1, 10, 1);
+        box.cells[0][9][0] = 2;
+        WaterFlow.update(box, 0, 9, 0, MAX, 8, new Random(1));
+        assertEquals(2, box.cells[0][0][0]);
+        assertEquals(2, box.changes);
+    }
+
+    @Test
+    public void dripFillsWaterItLandsOn() {
+        Box box = new Box(1, 10, 1);
+        box.cells[0][0][0] = 7;
+        box.cells[0][9][0] = 2;
+        WaterFlow.update(box, 0, 9, 0, MAX, 8, new Random(1));
+        assertEquals(8, box.cells[0][0][0]);
+        assertEquals(1, box.cells[0][1][0]);
+        assertEquals(9, box.total());
+    }
+
+    @Test
+    public void thickWaterStillFallsBlockByBlock() {
+        Box box = new Box(1, 10, 1);
+        box.cells[0][9][0] = 3;
+        WaterFlow.update(box, 0, 9, 0, MAX, 8, new Random(1));
+        assertEquals(3, box.cells[0][8][0]);
+    }
+
+    @Test
+    public void filmDrainsStraightToTheBottomOfADrop() {
+        Box box = new Box(2, 6, 1);
+        for (int y = 0; y < 5; y++) box.cells[0][y][0] = -1;
+        box.cells[0][5][0] = 1;
+        WaterFlow.update(box, 0, 5, 0, MAX, 8, new Random(1));
+        assertEquals(1, box.cells[1][0][0]);
+        assertEquals(2, box.changes);
+    }
+
+    @Test
     public void pouringAddsToWaterAndStacksUpwards() {
         Box box = new Box(1, 3, 1);
         box.cells[0][0][0] = 5;

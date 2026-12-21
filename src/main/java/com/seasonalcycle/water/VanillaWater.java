@@ -5,6 +5,8 @@ import java.util.Random;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
 
+import com.seasonalcycle.Config;
+
 /** Finite behaviour for vanilla water. */
 public final class VanillaWater {
 
@@ -18,7 +20,14 @@ public final class VanillaWater {
         // World generation runs block updates immediately and recursively, which finite flow would overflow.
         if (world.scheduledUpdatesAreImmediate) return;
 
-        boolean moved = WaterFlow.update(new VanillaWaterGrid(world), x, y, z, MAX_UNITS, SEARCH_RADIUS, random);
+        // The cellular engine does its own scheduling; a block update only tells it where to look.
+        if (Config.cellularWater) CellularWater.wake(world, x, y, z);
+        else step(world, new VanillaWaterGrid(world), x, y, z, random);
+    }
+
+    /** Moves the water at one position by one step. */
+    static void step(World world, WaterGrid grid, int x, int y, int z, Random random) {
+        boolean moved = WaterFlow.update(grid, x, y, z, MAX_UNITS, SEARCH_RADIUS, random);
 
         // Flowing water from vanilla (buckets, world generation) becomes still once at rest, so a neighbour change can
         // wake it again. Water this mod places is already still.
@@ -43,5 +52,13 @@ public final class VanillaWater {
 
     static int metaFromUnits(int units) {
         return MAX_UNITS - units;
+    }
+
+    /** Water this shallow lets light through. */
+    private static final int CLEAR_UNITS = 2;
+
+    /** Whether water with this metadata lets light through. */
+    public static boolean isClear(int meta) {
+        return unitsFromMeta(meta) <= CLEAR_UNITS;
     }
 }

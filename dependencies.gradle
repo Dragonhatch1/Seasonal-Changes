@@ -35,6 +35,8 @@
  */
 dependencies {
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.7.69-GTNH:dev")
+    // Profiler: /spark profiler start, then /spark profiler stop to get a report link.
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:spark:1.0.5:dev")
 }
 
 dependencies {
