@@ -1,10 +1,14 @@
 package com.seasonalcycle.water;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.common.ForgeModContainer;
 
 import com.seasonalcycle.Config;
 
@@ -21,6 +25,17 @@ public class VanillaWaterGrid implements WaterGrid {
     private final int[] flips = new int[Cause.values().length];
     private final int[] depths = new int[Cause.values().length];
     private Cause cause = Cause.OTHER;
+
+    /**
+     * Changes per chunk, keyed like {@link ActiveCells}. Forge sends a chunk's changed blocks one by one, but past its
+     * clumpingThreshold in a tick resends the whole changed sections instead, which the client redraws in full.
+     */
+    private final Map<Long, int[]> chunkChanges = new HashMap<Long, int[]>();
+    private long lastCountKey;
+    private int[] lastCount;
+    /** Chunks that reached the clumping threshold, and light checks skipped as unable to change anything. */
+    private int bursts;
+    private int lightChecksSkipped;
 
     /** The last chunk read. Flow searches stay close together, so this saves most chunk lookups. */
     private Chunk lastChunk;
@@ -227,7 +242,8 @@ public class VanillaWaterGrid implements WaterGrid {
             if (water) {
                 changes++;
                 flips[cause.ordinal()]++;
-                world.setBlock(x, y, z, Blocks.air, 0, quiet ? 2 : 3);
+                countChunkChange(x, z);
+                place(x, y, z, block, Blocks.air, 0, quiet ? 2 : 3);
                 if (Config.cellularWater && !quiet) wakeAround(x, y, z);
             }
             return;
@@ -240,6 +256,7 @@ public class VanillaWaterGrid implements WaterGrid {
         if (water && world.getBlockMetadata(x, y, z) == meta) return;
         changes++;
         (water ? depths : flips)[cause.ordinal()]++;
+        countChunkChange(x, z);
 
         // Always still water: it never needs swapping to flowing and back, which would cost the client a redraw each
         // time. Neighbouring still water only gets woken.
@@ -255,9 +272,66 @@ public class VanillaWaterGrid implements WaterGrid {
         } else {
             // Neighbours (cables, buses, crops, redstone) are told only when water appears, not when its depth or
             // clarity changes: nothing beside water reacts to how deep it is. Water neighbours are woken below.
-            world.setBlock(x, y, z, Blocks.water, meta, water || quiet ? 2 : 3);
+            place(x, y, z, block, Blocks.water, meta, water || quiet ? 2 : 3);
         }
         if (!quiet) wakeAround(x, y, z);
+    }
+
+    /**
+     * Sets a block as World.setBlock does, but when air and water swap and the light let through stays the same,
+     * skips the light check: neither gives off light, so it cannot change anything. Writing the chunk still resets
+     * its precipitation height and column skylight, and markAndNotifyBlock syncs clients and tells neighbours as the
+     * flags say. Anything else, a washed-away torch for one, goes through World.setBlock.
+     */
+    private void place(int x, int y, int z, Block old, Block block, int meta, int flags) {
+        if (!Config.waterSkipLightCheck || world.captureBlockSnapshots || (old != Blocks.air && !isVanillaWater(old))) {
+            world.setBlock(x, y, z, block, meta, flags);
+            return;
+        }
+        int opacityBefore = old.getLightOpacity(world, x, y, z);
+        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+        if (!chunk.func_150807_a(x & 15, y, z & 15, block, meta)) return;
+
+        // Read after the write: water's opacity depends on its depth.
+        if (block.getLightOpacity(world, x, y, z) != opacityBefore) world.func_147451_t(x, y, z);
+        else lightChecksSkipped++;
+        world.markAndNotifyBlock(x, y, z, chunk, old, block, flags);
+    }
+
+    private void countChunkChange(int x, int z) {
+        int[] count = chunkCount(x >> 4, z >> 4, true);
+        if (++count[0] == ForgeModContainer.clumpingThreshold) bursts++;
+    }
+
+    private int[] chunkCount(int chunkX, int chunkZ, boolean create) {
+        long key = ChunkKeys.key(chunkX, chunkZ);
+        if (lastCount != null && lastCountKey == key) return lastCount;
+
+        int[] count = chunkChanges.get(key);
+        if (count == null) {
+            if (!create) return null;
+            count = new int[1];
+            chunkChanges.put(key, count);
+        }
+        lastCountKey = key;
+        lastCount = count;
+        return count;
+    }
+
+    /** Blocks written so far in this chunk, by chunk coordinates. */
+    int chunkChanges(int chunkX, int chunkZ) {
+        int[] count = chunkCount(chunkX, chunkZ, false);
+        return count == null ? 0 : count[0];
+    }
+
+    /** Chunks whose changes so far reached Forge's clumpingThreshold, each costing a section resend. */
+    int bursts() {
+        return bursts;
+    }
+
+    /** Light checks skipped so far. */
+    int lightChecksSkipped() {
+        return lightChecksSkipped;
     }
 
     /** Blocks written so far. */

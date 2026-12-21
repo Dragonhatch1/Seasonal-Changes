@@ -265,7 +265,7 @@ public class SeaLevel {
     }
 
     private static long key(int chunkX, int chunkZ) {
-        return (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+        return ChunkKeys.key(chunkX, chunkZ);
     }
 
     private static int stamp(State state, int chunkX, int chunkZ) {
@@ -394,13 +394,13 @@ public class SeaLevel {
             .iterator(); it.hasNext();) {
             long key = it.next();
             if (!world.getChunkProvider()
-                .chunkExists((int) (key >> 32), (int) key)) it.remove();
+                .chunkExists(ChunkKeys.chunkX(key), ChunkKeys.chunkZ(key))) it.remove();
         }
         for (Iterator<Long> it = state.spills.keySet()
             .iterator(); it.hasNext();) {
             long key = it.next();
             if (!world.getChunkProvider()
-                .chunkExists((int) (key >> 32), (int) key)) it.remove();
+                .chunkExists(ChunkKeys.chunkX(key), ChunkKeys.chunkZ(key))) it.remove();
         }
     }
 

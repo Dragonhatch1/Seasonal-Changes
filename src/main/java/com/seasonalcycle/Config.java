@@ -12,6 +12,8 @@ public final class Config {
     public static int waterBudgetMillis = 5;
     public static int waterMaxChangesPerTick = 2000;
     public static int waterTicksPerStep = 1;
+    public static int waterMaxChangesPerChunk = 56;
+    public static boolean waterSkipLightCheck = true;
     public static boolean seaEnabled = true;
     public static int seaSecondsPerLevel = 1200;
     public static int seaMaxRiseBlocks = 8;
@@ -54,6 +56,18 @@ public final class Config {
             1,
             100,
             "Cellular engine: fewest ticks between water steps. 1 is as fast as possible; vanilla water uses 5.");
+        waterMaxChangesPerChunk = configuration.getInt(
+            "maxChangesPerChunk",
+            "water",
+            waterMaxChangesPerChunk,
+            8,
+            100000,
+            "Cellular engine: water in one chunk stops for the tick after about this many block changes, and other chunks go on. Kept below Forge's clumpingThreshold (forge.cfg), past which the server resends whole chunk sections instead of the changed blocks.");
+        waterSkipLightCheck = configuration.getBoolean(
+            "skipLightCheck",
+            "water",
+            waterSkipLightCheck,
+            "Cellular engine: when water and air swap and let the same light through, write the chunk directly and skip the light check, which cannot change anything. Turn off if a mod that watches World.setBlock misses water changes.");
 
         rainEnabled = configuration.getBoolean("enabled", "rain", rainEnabled, "Whether rain adds water to the world.");
         rainSecondsPerLevel = configuration.getInt(

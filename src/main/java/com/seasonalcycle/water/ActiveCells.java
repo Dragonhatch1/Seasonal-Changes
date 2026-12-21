@@ -53,18 +53,27 @@ final class ActiveCells {
 
     private final Map<Long, ChunkCells> chunks = new LinkedHashMap<Long, ChunkCells>();
     private final ArrayDeque<ChunkCells> pass = new ArrayDeque<ChunkCells>();
+    /** Chunks of the current pass set aside until the next tick, in the order they were set aside. */
+    private final ArrayDeque<ChunkCells> deferred = new ArrayDeque<ChunkCells>();
+
+    /** The chunk last looked up. Water wakes its neighbours, so lookups mostly repeat a chunk. */
+    private ChunkCells lastCells;
 
     private static Long key(int chunkX, int chunkZ) {
-        return (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+        return ChunkKeys.key(chunkX, chunkZ);
     }
 
     private ChunkCells chunk(int chunkX, int chunkZ) {
+        ChunkCells cells = lastCells;
+        if (cells != null && cells.chunkX == chunkX && cells.chunkZ == chunkZ) return cells;
+
         Long key = key(chunkX, chunkZ);
-        ChunkCells cells = chunks.get(key);
+        cells = chunks.get(key);
         if (cells == null) {
             cells = new ChunkCells(chunkX, chunkZ);
             chunks.put(key, cells);
         }
+        lastCells = cells;
         return cells;
     }
 
@@ -74,11 +83,29 @@ final class ActiveCells {
     }
 
     boolean passDone() {
-        return pass.isEmpty();
+        return pass.isEmpty() && deferred.isEmpty();
+    }
+
+    /**
+     * Puts back the position last polled and sets its chunk aside for the rest of the tick, so the pass goes on with
+     * other chunks. Call only right after a successful {@link #poll}.
+     */
+    void deferChunk() {
+        ChunkCells cells = pass.poll();
+        cells.currentRead--;
+        deferred.add(cells);
+    }
+
+    /**
+     * Returns chunks set aside to the front of the pass, ahead of those not yet reached. Call at the start of a tick.
+     */
+    void resumeDeferred() {
+        while (!deferred.isEmpty()) pass.addFirst(deferred.pollLast());
     }
 
     /** Starts a pass over everything queued. Call only when the last one is done. False if nothing is waiting. */
     boolean beginPass() {
+        lastCells = null;
         for (Iterator<ChunkCells> it = chunks.values()
             .iterator(); it.hasNext();) {
             ChunkCells cells = it.next();
@@ -111,7 +138,11 @@ final class ActiveCells {
 
     void dropChunk(int chunkX, int chunkZ) {
         ChunkCells cells = chunks.remove(key(chunkX, chunkZ));
-        if (cells != null) pass.remove(cells);
+        if (cells == lastCells) lastCells = null;
+        if (cells != null) {
+            pass.remove(cells);
+            deferred.remove(cells);
+        }
     }
 
     /** A chunk's waiting positions in the form {@link #load} takes, or null if there are none. */

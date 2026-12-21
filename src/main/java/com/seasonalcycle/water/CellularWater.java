@@ -7,6 +7,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import net.minecraft.world.World;
+import net.minecraftforge.common.ForgeModContainer;
 import net.minecraftforge.event.world.ChunkDataEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
@@ -35,14 +36,20 @@ public class CellularWater {
         long nanos;
         int updates;
         int changes;
+        int bursts;
+        int lightChecksSkipped;
+        int deferrals;
         final int[] flips = new int[WaterGrid.Cause.values().length];
         final int[] depths = new int[WaterGrid.Cause.values().length];
         String report = "no measurements yet";
 
-        void record(long tickNanos, int tickUpdates, VanillaWaterGrid grid) {
+        void record(long tickNanos, int tickUpdates, int tickDeferrals, VanillaWaterGrid grid) {
             nanos += tickNanos;
             updates += tickUpdates;
             changes += grid.changes();
+            bursts += grid.bursts();
+            lightChecksSkipped += grid.lightChecksSkipped();
+            deferrals += tickDeferrals;
             for (WaterGrid.Cause cause : WaterGrid.Cause.values()) {
                 flips[cause.ordinal()] += grid.flips(cause);
                 depths[cause.ordinal()] += grid.depths(cause);
@@ -68,8 +75,17 @@ public class CellularWater {
                 nanos / 1e6 / ticks,
                 updates / ticks,
                 changes / ticks,
-                (double) flipTotal / ticks) + split;
+                (double) flipTotal / ticks)
+                + String.format(
+                    "\n  %.1f light checks skipped, %.2f chunk resends (over clumpingThreshold), %.1f chunks deferred",
+                    (double) lightChecksSkipped / ticks,
+                    (double) bursts / ticks,
+                    (double) deferrals / ticks)
+                + split;
             ticks = 0;
+            bursts = 0;
+            lightChecksSkipped = 0;
+            deferrals = 0;
             nanos = 0;
             updates = 0;
             changes = 0;
@@ -139,11 +155,15 @@ public class CellularWater {
         VanillaWaterGrid grid = new VanillaWaterGrid(world);
         int updates = 0;
 
+        cells.resumeDeferred();
         simulation.ticksSinceStep++;
         if (cells.passDone() && simulation.ticksSinceStep >= Config.waterTicksPerStep && cells.beginPass()) {
             simulation.ticksSinceStep = 0;
         }
 
+        // One step writes up to about five blocks, so stop a chunk short of the threshold.
+        int chunkCap = Math.max(1, Math.min(Config.waterMaxChangesPerChunk, ForgeModContainer.clumpingThreshold - 8));
+        int deferrals = 0;
         int[] position = new int[3];
         while (grid.changes() < Config.waterMaxChangesPerTick && cells.poll(position)) {
             int x = position[0];
@@ -155,12 +175,17 @@ public class CellularWater {
                 cells.dropChunk(x >> 4, z >> 4);
                 continue;
             }
+            if (grid.chunkChanges(x >> 4, z >> 4) >= chunkCap) {
+                cells.deferChunk();
+                deferrals++;
+                continue;
+            }
             if (grid.isSea(x, y, z)) grid.seaStep(x, y, z);
             else VanillaWater.step(world, grid, x, y, z, world.rand);
             if ((++updates & 15) == 0 && System.nanoTime() >= deadline) break;
         }
 
-        simulation.record(System.nanoTime() - start, updates, grid);
+        simulation.record(System.nanoTime() - start, updates, deferrals, grid);
     }
 
     @SubscribeEvent
