@@ -38,6 +38,24 @@ public final class Config {
 
     public static int blizzardFogDistance = 16;
 
+    public static int blizzardLayerIntervalTicks = 3600;
+    public static int blizzardSnowRadiusChunks = 6;
+    public static int blizzardMaxLayers = 8;
+    public static int blizzardMaxDriftLayers = 16;
+    public static int blizzardSnowBudgetMillis = 2;
+
+    public static float blizzardWindStrength = 1;
+    public static boolean blizzardColdEnabled = true;
+    public static boolean blizzardColdDamage = true;
+    public static int blizzardSecondsToFreeze = 90;
+
+    public static boolean seasonWinter = false;
+    public static int seasonWinterLayerIntervalTicks = 12000;
+    public static boolean blizzardMeltEnabled = true;
+    public static int blizzardMeltIntervalTicks = 24000;
+    public static int blizzardMeltWaterPercent = 100;
+    public static int blizzardMeltMaxWaitingCells = 2000;
+
     private Config() {}
 
     public static void synchronizeConfiguration(File configFile) {
@@ -229,6 +247,104 @@ public final class Config {
             4,
             256,
             "How far you can see in the open at the height of a blizzard, in blocks. Set on each player's own computer.");
+
+        blizzardLayerIntervalTicks = configuration.getInt(
+            "layerIntervalTicks",
+            "blizzard.snow",
+            blizzardLayerIntervalTicks,
+            1,
+            1728000,
+            "Ticks of full blizzard between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second. Lower is faster and redraws chunks more often.");
+        blizzardSnowRadiusChunks = configuration.getInt(
+            "radiusChunks",
+            "blizzard.snow",
+            blizzardSnowRadiusChunks,
+            1,
+            32,
+            "Snow builds up within this many chunks of a player. The cost grows with the square of this.");
+        blizzardMaxLayers = configuration.getInt(
+            "maxLayers",
+            "blizzard.snow",
+            blizzardMaxLayers,
+            1,
+            64,
+            "Most snow layers on open ground. 8 layers are one block.");
+        blizzardMaxDriftLayers = configuration.getInt(
+            "maxDriftLayers",
+            "blizzard.snow",
+            blizzardMaxDriftLayers,
+            1,
+            64,
+            "Most snow layers where a drift piles against or behind something.");
+        blizzardSnowBudgetMillis = configuration.getInt(
+            "budgetMillis",
+            "blizzard.snow",
+            blizzardSnowBudgetMillis,
+            1,
+            40,
+            "Most milliseconds per tick spent laying snow. A tick has 50.");
+
+        blizzardWindStrength = configuration.getFloat(
+            "windStrength",
+            "blizzard",
+            blizzardWindStrength,
+            0,
+            2,
+            "How hard the wind pushes players and mobs. 0 turns the push off.");
+        blizzardColdEnabled = configuration
+            .getBoolean("enabled", "blizzard.cold", blizzardColdEnabled, "Whether players grow cold in a blizzard.");
+        blizzardColdDamage = configuration.getBoolean(
+            "damage",
+            "blizzard.cold",
+            blizzardColdDamage,
+            "Whether a frozen player takes damage. Never on Peaceful.");
+        blizzardSecondsToFreeze = configuration.getInt(
+            "secondsToFreeze",
+            "blizzard.cold",
+            blizzardSecondsToFreeze,
+            5,
+            3600,
+            "Seconds in the open, at full strength and without armour, until a player is frozen.");
+
+        seasonWinter = configuration.getBoolean(
+            "winter",
+            "season",
+            seasonWinter,
+            "Whether it is winter. In winter snow does not melt, and ordinary snowfall slowly piles up. Otherwise deep snow melts into water in clear daytime weather.");
+        seasonWinterLayerIntervalTicks = configuration.getInt(
+            "winterLayerIntervalTicks",
+            "season",
+            seasonWinterLayerIntervalTicks,
+            1,
+            1728000,
+            "Ticks of ordinary winter snowfall between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second.");
+
+        blizzardMeltEnabled = configuration.getBoolean(
+            "enabled",
+            "blizzard.melt",
+            blizzardMeltEnabled,
+            "Whether snow two or more layers deep melts into water outside winter.");
+        blizzardMeltIntervalTicks = configuration.getInt(
+            "intervalTicks",
+            "blizzard.melt",
+            blizzardMeltIntervalTicks,
+            1,
+            1728000,
+            "Ticks of melting weather between picks of each column, each pick melting its top cell of snow. 20 ticks = 1 second.");
+        blizzardMeltWaterPercent = configuration.getInt(
+            "waterPercent",
+            "blizzard.melt",
+            blizzardMeltWaterPercent,
+            0,
+            100,
+            "Water left by melted snow, as a percentage of its depth. 0 just removes the snow.");
+        blizzardMeltMaxWaitingCells = configuration.getInt(
+            "maxWaitingCells",
+            "blizzard.melt",
+            blizzardMeltMaxWaitingCells,
+            0,
+            1000000,
+            "Melting pauses while more than this many water cells are waiting to move.");
 
         if (configuration.hasChanged()) {
             configuration.save();

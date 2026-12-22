@@ -13,26 +13,51 @@ public final class Shelter {
 
     /**
      * From 0 (exposed) to 1 (sheltered) for a head at this point: 0.5 for either a roof or a windbreak, 1 for both. A
-     * glass roof counts, as it stops the snow.
+     * glass roof counts, as it stops the snow. Indoors (see {@link Room}) is fully sheltered too, even in line with a
+     * doorway that faces the wind.
      */
     public static float at(World world, double x, double headY, double z, double windAngle) {
         int blockX = MathHelper.floor_double(x);
         int blockY = MathHelper.floor_double(headY);
         int blockZ = MathHelper.floor_double(z);
 
-        float shelter = world.getPrecipitationHeight(blockX, blockZ) > blockY ? 0.5F : 0;
+        boolean roof = world.getPrecipitationHeight(blockX, blockZ) > blockY;
+        boolean windbreak = wallWithin(
+            world,
+            x,
+            blockY,
+            z,
+            -Math.cos(windAngle),
+            -Math.sin(windAngle),
+            WINDBREAK_BLOCKS);
+        if (roof && !windbreak) windbreak = Room.indoors(plan(world, blockY), blockX, blockZ, windAngle);
+        return (roof ? 0.5F : 0) + (windbreak ? 0.5F : 0);
+    }
 
-        double dx = Math.cos(windAngle);
-        double dz = Math.sin(windAngle);
-        for (int step = 1; step <= WINDBREAK_BLOCKS; step++) {
-            int upX = MathHelper.floor_double(x - dx * step);
-            int upZ = MathHelper.floor_double(z - dz * step);
-            // Never loads a chunk.
-            if (!world.blockExists(upX, blockY, upZ)) break;
-            if (world.getBlock(upX, blockY, upZ)
-                .getMaterial()
-                .blocksMovement()) return shelter + 0.5F;
+    /** Whether something solid stands this close in the direction dx, dz. */
+    private static boolean wallWithin(World world, double x, int blockY, double z, double dx, double dz, int blocks) {
+        Room.Plan plan = plan(world, blockY);
+        for (int step = 1; step <= blocks; step++) {
+            if (plan.solid(MathHelper.floor_double(x + dx * step), MathHelper.floor_double(z + dz * step))) return true;
         }
-        return shelter;
+        return false;
+    }
+
+    /** The world at this height. Never loads a chunk: what is not loaded counts as open. */
+    private static Room.Plan plan(final World world, final int y) {
+        return new Room.Plan() {
+
+            @Override
+            public boolean solid(int x, int z) {
+                return world.blockExists(x, y, z) && world.getBlock(x, y, z)
+                    .getMaterial()
+                    .blocksMovement();
+            }
+
+            @Override
+            public boolean roofed(int x, int z) {
+                return world.blockExists(x, y, z) && world.getPrecipitationHeight(x, z) > y;
+            }
+        };
     }
 }

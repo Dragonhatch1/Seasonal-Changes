@@ -138,6 +138,11 @@ public class CellularWater {
         simulation(world).cells.add(x, y, z);
     }
 
+    /** Cells queued to be looked at, for work that should wait while the water is busy. */
+    public static int waiting(World world) {
+        return world.isRemote ? 0 : simulation(world).cells.size();
+    }
+
     static String stats(World world) {
         Simulation simulation = simulation(world);
         return simulation.cells.size() + " cells waiting ("

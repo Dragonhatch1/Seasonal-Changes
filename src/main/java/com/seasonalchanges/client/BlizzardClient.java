@@ -5,19 +5,26 @@ import java.util.Random;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityClientPlayerMP;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.potion.Potion;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 
 import org.lwjgl.opengl.GL11;
 
 import com.seasonalchanges.Config;
 import com.seasonalchanges.blizzard.Blizzard;
 import com.seasonalchanges.blizzard.BlizzardView;
+import com.seasonalchanges.blizzard.ColdMeter;
 import com.seasonalchanges.blizzard.Shelter;
 import com.seasonalchanges.blizzard.Whiteout;
+import com.seasonalchanges.blizzard.WindPush;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -38,6 +45,10 @@ public class BlizzardClient {
     private static final double FLAKE_SPEED = 0.6;
     private static final float VOLUME = 0.8F;
     private static final int SOUND_RETRY_TICKS = 20;
+
+    private static final ResourceLocation VIGNETTE = new ResourceLocation("textures/misc/vignette.png");
+
+    private static final int METER_WIDTH = 60;
 
     private final Random random = new Random();
 
@@ -95,6 +106,7 @@ public class BlizzardClient {
         float goal = cold ? storm * Whiteout.open(shelter, skyLight) : 0;
         strength = Whiteout.approach(strength, goal, EASE);
 
+        push(player);
         spawnSnow(minecraft, player);
         playWind(minecraft, player);
     }
@@ -116,6 +128,69 @@ public class BlizzardClient {
         ticks = 0;
         soundWait = 0;
         stopSound();
+    }
+
+    /** Shoves the player downwind. Done here, since players move on their own computer. */
+    private void push(EntityClientPlayerMP player) {
+        if (!cold || player.capabilities.isFlying || player.isRiding() || player.isInWater()) return;
+
+        double push = storm * ColdMeter.exposure(shelter, skyLight)
+            * Config.blizzardWindStrength
+            * (player.onGround ? WindPush.GROUND : WindPush.AIR);
+        if (player.isSneaking()) push *= WindPush.SNEAKING;
+        player.motionX += Math.cos(BlizzardView.windAngle) * push;
+        player.motionZ += Math.sin(BlizzardView.windAngle) * push;
+    }
+
+    /** Frost creeping in from the edges of the screen as the cold meter rises. */
+    @SubscribeEvent
+    public void onOverlay(RenderGameOverlayEvent.Post event) {
+        float meter = BlizzardView.cold;
+        if (event.type != RenderGameOverlayEvent.ElementType.HELMET || meter < ColdMeter.CHILLED) return;
+
+        float frost = 0.35F + 0.65F * (meter - ColdMeter.CHILLED) / (ColdMeter.MAX - ColdMeter.CHILLED);
+        double width = event.resolution.getScaledWidth_double();
+        double height = event.resolution.getScaledHeight_double();
+
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDepthMask(false);
+        // The vignette is black in the middle and white at the edges, and this brightens towards the colour there.
+        OpenGlHelper.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR, 1, 0);
+        GL11.glColor4f(0.75F * frost, 0.88F * frost, frost, 1);
+        Minecraft.getMinecraft()
+            .getTextureManager()
+            .bindTexture(VIGNETTE);
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawingQuads();
+        tessellator.addVertexWithUV(0, height, -90, 0, 1);
+        tessellator.addVertexWithUV(width, height, -90, 1, 1);
+        tessellator.addVertexWithUV(width, 0, -90, 1, 0);
+        tessellator.addVertexWithUV(0, 0, -90, 0, 0);
+        tessellator.draw();
+
+        GL11.glDepthMask(true);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glColor4f(1, 1, 1, 1);
+        OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+    }
+
+    /** The cold meter, beside the hotbar, while there is any cold to show. */
+    @SubscribeEvent
+    public void onHud(RenderGameOverlayEvent.Post event) {
+        float meter = BlizzardView.cold;
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || meter <= 0) return;
+
+        int left = event.resolution.getScaledWidth() / 2 + 97;
+        int bottom = event.resolution.getScaledHeight() - 3;
+        int filled = Math.round(METER_WIDTH * meter / ColdMeter.MAX);
+        // Pale blue, then deeper as each stage of the cold sets in.
+        int colour = meter >= ColdMeter.FREEZING ? 0xFF3355FF : meter >= ColdMeter.CHILLED ? 0xFF55AAFF : 0xFFBBE6FF;
+
+        Gui.drawRect(left - 1, bottom - 6, left + METER_WIDTH + 1, bottom + 1, 0xC0000000);
+        Gui.drawRect(left, bottom - 5, left + filled, bottom, colour);
+        Minecraft.getMinecraft().fontRenderer
+            .drawStringWithShadow("Cold " + Math.round(meter), left, bottom - 16, 0xFFFFFF);
+        GL11.glColor4f(1, 1, 1, 1);
     }
 
     private void spawnSnow(Minecraft minecraft, EntityClientPlayerMP player) {

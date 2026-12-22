@@ -171,7 +171,8 @@ public final class WaterFlow {
                 if (other == 0 && grid.minimumEntry(nx, y, nz) > 1) continue;
                 if (other == 0) {
                     int below = grid.amount(nx, y - 1, nz);
-                    if (below >= 0 && below < max) {
+                    // Room below that one unit cannot get into is no drop: moving there would go on for ever.
+                    if (below >= 0 && below < max && (below > 0 || grid.minimumEntry(nx, y - 1, nz) <= 1)) {
                         grid.cause(WaterGrid.Cause.DRAIN);
                         if (depth > 0) grid.jumped(x, y, z, nx, y, nz);
                         land(grid, nx, y, nz, 1, max);

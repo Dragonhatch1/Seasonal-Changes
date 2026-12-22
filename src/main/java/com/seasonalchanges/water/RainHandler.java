@@ -41,7 +41,7 @@ public class RainHandler {
     }
 
     /** The chunk coordinates of every player, as x, z pairs. */
-    private static int[] playerChunks(World world) {
+    public static int[] playerChunks(World world) {
         List<?> players = world.playerEntities;
         int[] coords = new int[players.size() * 2];
         int count = 0;
@@ -53,7 +53,7 @@ public class RainHandler {
         return java.util.Arrays.copyOf(coords, count);
     }
 
-    private static boolean nearPlayer(int[] players, Chunk chunk, int radius) {
+    public static boolean nearPlayer(int[] players, Chunk chunk, int radius) {
         for (int i = 0; i < players.length; i += 2) {
             if (Math.abs(chunk.xPosition - players[i]) <= radius
                 && Math.abs(chunk.zPosition - players[i + 1]) <= radius) {

@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
@@ -74,6 +75,9 @@ public class CommandBlizzard extends CommandBase {
     }
 
     private void report(ICommandSender sender, World world) {
+        if (sender instanceof EntityPlayer) {
+            say(sender, "Your cold: " + Math.round(ColdExposure.meter((EntityPlayer) sender)) + " of 100.");
+        }
         Blizzard.Data data = Blizzard.data(world);
         BlizzardCycle cycle = data.cycle;
         if (!cycle.active()) {
@@ -92,6 +96,7 @@ public class CommandBlizzard extends CommandBase {
                 (cycle.totalTicksLeft() + 19) / 20));
         double degrees = (Math.toDegrees(data.windAngle) % 360 + 360) % 360;
         say(sender, "Wind blowing towards the " + DIRECTIONS[(int) Math.round(degrees / 45) % DIRECTIONS.length] + ".");
+        say(sender, Blizzard.snowStats());
     }
 
     private static void say(ICommandSender sender, String text) {

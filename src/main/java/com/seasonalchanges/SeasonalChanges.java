@@ -3,7 +3,9 @@ package com.seasonalchanges;
 import net.minecraftforge.common.MinecraftForge;
 
 import com.seasonalchanges.blizzard.Blizzard;
+import com.seasonalchanges.blizzard.ColdExposure;
 import com.seasonalchanges.blizzard.CommandBlizzard;
+import com.seasonalchanges.blizzard.SnowSeason;
 import com.seasonalchanges.water.CellularWater;
 import com.seasonalchanges.water.CommandSeaLevel;
 import com.seasonalchanges.water.CommandWater;
@@ -52,6 +54,12 @@ public class SeasonalChanges {
         FMLCommonHandler.instance()
             .bus()
             .register(new Blizzard());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new ColdExposure());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new SnowSeason());
         proxy.preInit();
     }
 

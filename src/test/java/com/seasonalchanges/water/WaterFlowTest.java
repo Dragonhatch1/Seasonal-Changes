@@ -92,6 +92,22 @@ public class WaterFlowTest {
     }
 
     @Test
+    public void aFragileSpotBelowIsNotSomewhereToFall() {
+        // Like a film over grass or torches: open below, but too shallow to wash them away.
+        Box box = new Box(4, 2, 1) {
+
+            @Override
+            public int minimumEntry(int x, int y, int z) {
+                return y == 0 ? 2 : 1;
+            }
+        };
+        box.cells[0][1][0] = 1;
+        box.settle();
+        assertEquals(1, box.cells[0][1][0]);
+        assertEquals(0, box.changes);
+    }
+
+    @Test
     public void thinFilmRunsToADistantDrop() {
         Box box = new Box(6, 2, 1);
         for (int x = 0; x < 5; x++) box.cells[x][0][0] = -1;

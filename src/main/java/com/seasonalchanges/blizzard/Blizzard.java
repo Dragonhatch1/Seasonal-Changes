@@ -16,6 +16,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.NetworkRegistry;
+import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import cpw.mods.fml.relauncher.Side;
 
@@ -33,6 +34,8 @@ public class Blizzard {
     private static final double WIND_TURN = 0.005;
 
     private static SimpleNetworkWrapper network;
+
+    static final SnowFall SNOW = new SnowFall();
 
     /** The storm, saved with the world. */
     public static final class Data extends WorldSavedData {
@@ -78,6 +81,7 @@ public class Blizzard {
     public static void registerPackets() {
         network = NetworkRegistry.INSTANCE.newSimpleChannel("seasonalchanges");
         network.registerMessage(BlizzardMessage.Handler.class, BlizzardMessage.class, 0, Side.CLIENT);
+        network.registerMessage(ColdMessage.Handler.class, ColdMessage.class, 1, Side.CLIENT);
     }
 
     /**
@@ -126,6 +130,14 @@ public class Blizzard {
         sync(data);
     }
 
+    static void send(IMessage message, EntityPlayerMP player) {
+        network.sendTo(message, player);
+    }
+
+    static String snowStats() {
+        return SNOW.stats();
+    }
+
     private static int randomPeakSeconds(Random random) {
         int min = Config.blizzardMinPeakSeconds;
         int max = Math.max(min, Config.blizzardMaxPeakSeconds);
@@ -170,6 +182,8 @@ public class Blizzard {
         data.markDirty();
 
         if (data.cycle.phase() != before || world.getTotalWorldTime() % SYNC_TICKS == 0) sync(data);
+        SNOW.tick((WorldServer) world, data.cycle.intensity(), data.windAngle, Config.blizzardLayerIntervalTicks);
+        WindPush.pushMobs(world, data.cycle.intensity(), data.windAngle);
     }
 
     @SubscribeEvent

@@ -80,7 +80,15 @@ public class VanillaWaterGrid implements WaterGrid {
 
         int real = realAmount(chunk, x, y, z);
         if (real >= 0 && isSea(chunk, x, y, z)) return SeaLevel.amountAt(seaSurface, y);
-        return real;
+        // Deep snow is a wall to water on land. If water soaked it up instead, the meltwater would reach the next
+        // block of snow, and on across the whole snowfield.
+        return isDeepSnow(chunk, x, y, z) ? -1 : real;
+    }
+
+    /** Whether this is snow two or more layers deep. */
+    private static boolean isDeepSnow(Chunk chunk, int x, int y, int z) {
+        return chunk.getBlock(x & 15, y, z & 15) == Blocks.snow_layer
+            && (chunk.getBlockMetadata(x & 15, y, z & 15) & 7) >= 1;
     }
 
     /** The water actually in the world here, ignoring the sea level. */
@@ -303,8 +311,9 @@ public class VanillaWaterGrid implements WaterGrid {
             }
             return;
         }
-        // Washes away crops, torches and the like, dropping them as items.
-        if (!water && block.getMaterial() != Material.air) {
+        // Washes away crops, torches and the like, dropping them as items. Snow just goes: a washed snowfield would
+        // otherwise leave piles of snowballs.
+        if (!water && block.getMaterial() != Material.air && block != Blocks.snow_layer) {
             block.dropBlockAsItem(world, x, y, z, world.getBlockMetadata(x, y, z), 0);
         }
         int meta = VanillaWater.metaFromUnits(amount);
@@ -506,9 +515,11 @@ public class VanillaWaterGrid implements WaterGrid {
 
     @Override
     public int minimumEntry(int x, int y, int z) {
-        // Anything water can enter other than air gets washed away, which takes some depth.
-        return world.getBlock(x, y, z)
-            .getMaterial() == Material.air ? 1 : 2;
+        // Anything water can enter other than air gets washed away, which takes some depth. One layer of snow is as
+        // shallow as one unit of water, so any water takes its place, rather than lying on top of it.
+        Block block = world.getBlock(x, y, z);
+        if (block == Blocks.snow_layer) return (world.getBlockMetadata(x, y, z) & 7) == 0 ? 1 : 2;
+        return block.getMaterial() == Material.air ? 1 : 2;
     }
 
     public static boolean isVanillaWater(Block block) {
