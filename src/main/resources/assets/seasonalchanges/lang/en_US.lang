@@ -1,2 +1,3 @@
 commands.seasonalwater.usage=/water <add|remove> <radius 0-32> [units 1-64]
 commands.seasonalsealevel.usage=/sealevel [set <blocks, negative is below normal> | rise <blocks> [seconds] | speed <multiplier>]
+commands.seasonalblizzard.usage=/blizzard <start [seconds] | stop | status>

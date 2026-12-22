@@ -29,6 +29,13 @@ public final class Config {
     public static int seaSurfaceY = 62;
     public static int seaCatchUpMillis = 3;
 
+    public static boolean blizzardEnabled = true;
+    public static int blizzardChancePercent = 25;
+    public static int blizzardMinPeakSeconds = 300;
+    public static int blizzardMaxPeakSeconds = 600;
+    public static int blizzardBuildSeconds = 45;
+    public static int blizzardFadeSeconds = 60;
+
     private Config() {}
 
     public static void synchronizeConfiguration(File configFile) {
@@ -179,6 +186,39 @@ public final class Config {
             1,
             40,
             "Most milliseconds per tick spent bringing loaded oceans to a changed sea level.");
+
+        blizzardEnabled = configuration
+            .getBoolean("enabled", "blizzard", blizzardEnabled, "Whether blizzards happen in the overworld.");
+        blizzardChancePercent = configuration.getInt(
+            "chancePercent",
+            "blizzard",
+            blizzardChancePercent,
+            0,
+            100,
+            "Chance, in percent, that a blizzard starts each time snow or rain begins.");
+        blizzardMinPeakSeconds = configuration.getInt(
+            "minPeakSeconds",
+            "blizzard",
+            blizzardMinPeakSeconds,
+            1,
+            86400,
+            "Shortest time a blizzard stays at full strength, in seconds.");
+        blizzardMaxPeakSeconds = configuration.getInt(
+            "maxPeakSeconds",
+            "blizzard",
+            blizzardMaxPeakSeconds,
+            1,
+            86400,
+            "Longest time a blizzard stays at full strength, in seconds. Below minPeakSeconds, minPeakSeconds is used.");
+        blizzardBuildSeconds = configuration.getInt(
+            "buildSeconds",
+            "blizzard",
+            blizzardBuildSeconds,
+            1,
+            3600,
+            "Seconds a blizzard takes to build to full strength.");
+        blizzardFadeSeconds = configuration
+            .getInt("fadeSeconds", "blizzard", blizzardFadeSeconds, 1, 3600, "Seconds a blizzard takes to die away.");
 
         if (configuration.hasChanged()) {
             configuration.save();
