@@ -67,6 +67,8 @@ public class SeaLevel {
         double rainProgress;
         /** Water taken in towards the next unit of a lowered sea. Negative when the sea has given out more. */
         int runoff;
+        /** Ticks since runoff last raised the sea, counted no further than the wait between rises. */
+        int ticksSinceRunoff;
 
         public Data(String name) {
             super(name);
@@ -77,6 +79,7 @@ public class SeaLevel {
             level = tag.getInteger("level");
             rainProgress = tag.getDouble("rainProgress");
             runoff = tag.getInteger("runoff");
+            ticksSinceRunoff = tag.getInteger("ticksSinceRunoff");
         }
 
         @Override
@@ -84,6 +87,7 @@ public class SeaLevel {
             tag.setInteger("level", level);
             tag.setDouble("rainProgress", rainProgress);
             tag.setInteger("runoff", runoff);
+            tag.setInteger("ticksSinceRunoff", ticksSinceRunoff);
         }
     }
 
@@ -110,7 +114,6 @@ public class SeaLevel {
 
         /** Water the sea has taken in, less what it gave out, since the last tick. */
         int intake;
-        int ticksSinceRunoff;
 
         /** Multiplies how fast rain raises the sea. Not saved: for testing. */
         double speed = 1;
@@ -124,6 +127,8 @@ public class SeaLevel {
         /** Where catching up stopped in a chunk that ran out of time. */
         long resumeChunk = Long.MIN_VALUE;
         int resumeColumn;
+        /** The level it was being brought to. At another one the chunk starts over. */
+        int resumeLevel;
 
         int dueChunks;
         int loadedChunks;
@@ -173,9 +178,17 @@ public class SeaLevel {
         return -Math.min(Config.seaMaxDropBlocks, Config.seaSurfaceY + 1) * UNITS;
     }
 
-    /** The lowest block the sea can hold at this level: the normal surface, or its own top when lower. */
+    /**
+     * The lowest block that belongs to the sea at this level: the normal surface, or the block holding the sea's top
+     * water when that is lower. Never the empty block on top, or nothing would keep the surface below it level.
+     */
     static int bottomY(int surfaceY, int level) {
-        return Math.min(surfaceY, topY(surfaceUnits(surfaceY, level)));
+        return Math.min(surfaceY, topY(surfaceUnits(surfaceY, level) - 1));
+    }
+
+    /** Whether a column that holds water up to this height before spilling holds it above the sea, as a lake. */
+    static boolean isLake(int spillHeight, int surfaceUnits) {
+        return spillHeight * UNITS > surfaceUnits;
     }
 
     /** Most water given out that later intake has to make up first, in unit rises. */
@@ -236,7 +249,11 @@ public class SeaLevel {
     private static void runoff(World world, State state, Data data) {
         int intake = state.intake;
         state.intake = 0;
-        state.ticksSinceRunoff++;
+        int wait = Config.seaRunoffSecondsPerLevel * TICKS_PER_SECOND;
+        if (data.ticksSinceRunoff < wait) {
+            data.ticksSinceRunoff++;
+            data.markDirty();
+        }
         int perLevel = Config.seaRunoffUnitsPerLevel;
         if (!Config.rainEnabled || perLevel <= 0 || data.level >= runoffCeiling() || state.changing) {
             if (data.runoff != 0) {
@@ -246,9 +263,9 @@ public class SeaLevel {
             return;
         }
         int banked = bank(data.runoff, intake, perLevel);
-        if (banked >= perLevel && state.ticksSinceRunoff >= Config.seaRunoffSecondsPerLevel * TICKS_PER_SECOND) {
+        if (banked >= perLevel && data.ticksSinceRunoff >= wait) {
             banked -= perLevel;
-            state.ticksSinceRunoff = 0;
+            data.ticksSinceRunoff = 0;
             setLevel(world, data.level + 1);
         }
         if (banked != data.runoff) {
@@ -303,6 +320,16 @@ public class SeaLevel {
     /** The chunk's columns joined to the sea, or null if not yet worked out. */
     static byte[] joinedColumns(World world, int chunkX, int chunkZ) {
         return state(world).joined.get(key(chunkX, chunkZ));
+    }
+
+    /**
+     * Whether a rim keeps this column (z * 16 + x) apart from a sea at this surface, which makes its water a lake. Only
+     * known once the sea has dropped in the chunk; until then its columns all follow the sea.
+     */
+    static boolean holdsLake(World world, int chunkX, int chunkZ, int column, int surfaceUnits) {
+        if (!Config.seaKeepTrappedLakes) return false;
+        byte[] spills = state(world).spills.get(key(chunkX, chunkZ));
+        return spills != null && isLake(spills[column] & 255, surfaceUnits);
     }
 
     static boolean isSeaBiome(BiomeGenBase biome) {
@@ -451,16 +478,19 @@ public class SeaLevel {
             int scanBottom = bottomY(Config.seaSurfaceY, Math.min(Math.min(from, old), level));
             int scanTop = topY(surfaceUnits(Config.seaSurfaceY, Math.max(Math.max(from, old), level)));
 
-            // Water a rim holds in above the new sea stays as a lake. Only needed where water is taken away.
-            byte[] spills = Config.seaKeepTrappedLakes && scanTop > topY(surfaceUnits(Config.seaSurfaceY, level))
-                ? spills(state, grid, chunk)
-                : null;
+            // Water a rim holds in above the new sea stays as a lake. Worked out when water is first taken away, and
+            // kept to from then on.
+            byte[] spills = null;
+            if (Config.seaKeepTrappedLakes) {
+                spills = Math.max(from, old) > level ? spills(state, grid, chunk) : state.spills.get(key);
+            }
 
-            int column = key == state.resumeChunk ? state.resumeColumn : 0;
+            int column = key == state.resumeChunk && level == state.resumeLevel ? state.resumeColumn : 0;
             for (; column < COLUMNS; column++) {
                 if (System.nanoTime() >= deadline) {
                     state.resumeChunk = key;
                     state.resumeColumn = column;
+                    state.resumeLevel = level;
                     return;
                 }
                 grid.catchUpColumn(
@@ -568,13 +598,13 @@ public class SeaLevel {
 
     /**
      * Sets the open water of one generated ocean column, from low to high, to the sea at this surface, except water
-     * above the sea and below keepBelow, which a rim holds in.
+     * below keepBelow where that is above the sea, which a rim holds in.
      */
     private static void shapeColumn(Block[] blocks, byte[] metas, int base, int floor, int surface, int low, int high,
         int keepBelow) {
-        int seaTop = topY(surface);
+        boolean lake = isLake(keepBelow, surface);
         for (int y = Math.max(low, floor); y <= high; y++) {
-            if (y > seaTop && y < keepBelow) continue;
+            if (lake && y < keepBelow) continue;
             int units = amountAt(surface, y);
             blocks[base + y] = units > 0 ? Blocks.water : null;
             metas[base + y] = (byte) (units > 0 ? VanillaWater.metaFromUnits(units) : 0);

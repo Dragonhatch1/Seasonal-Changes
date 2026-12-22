@@ -1,6 +1,8 @@
 package com.seasonalchanges.water;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Random;
@@ -16,6 +18,14 @@ public class WaterFlowTest {
 
         final int[][][] cells;
         int changes;
+        /** The last jump reported, as from x, y, z and to x, y, z. */
+        int[] jump;
+
+        @Override
+        public void jumped(int fromX, int fromY, int fromZ, int toX, int toY, int toZ) {
+            jump = new int[] { fromX, fromY, fromZ, toX, toY, toZ };
+        }
+
         /** Positions holding something like a torch. */
         int fragileX = -1;
 
@@ -91,12 +101,67 @@ public class WaterFlowTest {
     }
 
     @Test
+    public void deepWaterPoursOverAnEdgeInOneMoveAndLeavesAFilm() {
+        Box box = new Box(2, 2, 1);
+        box.cells[0][0][0] = -1;
+        box.cells[0][1][0] = 8;
+        WaterFlow.update(box, 0, 1, 0, MAX, 8, new Random(1));
+        assertEquals(1, box.cells[0][1][0]);
+        assertEquals(0, box.cells[1][1][0]);
+        assertEquals(7, box.cells[1][0][0]);
+        assertEquals(2, box.changes);
+
+        box.settle();
+        assertEquals(8, box.cells[1][0][0]);
+        assertEquals(0, box.cells[0][1][0]);
+    }
+
+    @Test
+    public void pouringOverAnEdgeOnlyFillsTheRoomBelow() {
+        Box box = new Box(2, 2, 1);
+        box.cells[0][0][0] = -1;
+        box.cells[0][1][0] = 8;
+        box.cells[1][0][0] = 5;
+        WaterFlow.update(box, 0, 1, 0, MAX, 8, new Random(1));
+        assertEquals(5, box.cells[0][1][0]);
+        assertEquals(8, box.cells[1][0][0]);
+    }
+
+    @Test
+    public void waterRunsDownStairsAndComesToRest() {
+        Box box = new Box(12, 13, 6);
+        for (int x = 0; x < 12; x++) {
+            for (int y = 0; y < 11 - x; y++) for (int z = 0; z < 6; z++) box.cells[x][y][z] = -1;
+        }
+        for (int z = 0; z < 6; z++) box.cells[0][11][z] = 8;
+        box.settle();
+        assertEquals(48, box.total());
+        int bottom = 0;
+        for (int z = 0; z < 6; z++) bottom += box.cells[11][0][z];
+        assertEquals(48, bottom);
+    }
+
+    @Test
+    public void onlyFilmThatPassesOverBlocksReportsAJump() {
+        Box box = new Box(4, 2, 1);
+        for (int x = 0; x < 3; x++) box.cells[x][0][0] = -1;
+        box.cells[2][1][0] = 1;
+        WaterFlow.update(box, 2, 1, 0, MAX, 8, new Random(1));
+        assertNull(box.jump);
+
+        box.cells[0][1][0] = 1;
+        WaterFlow.update(box, 0, 1, 0, MAX, 8, new Random(1));
+        assertArrayEquals(new int[] { 0, 1, 0, 3, 1, 0 }, box.jump);
+    }
+
+    @Test
     public void dripLandsInOneMove() {
         Box box = new Box(1, 10, 1);
         box.cells[0][9][0] = 2;
         WaterFlow.update(box, 0, 9, 0, MAX, 8, new Random(1));
         assertEquals(2, box.cells[0][0][0]);
         assertEquals(2, box.changes);
+        assertArrayEquals(new int[] { 0, 8, 0, 0, 0, 0 }, box.jump);
     }
 
     @Test

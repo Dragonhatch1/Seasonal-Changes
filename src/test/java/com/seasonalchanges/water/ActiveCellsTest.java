@@ -65,6 +65,24 @@ public class ActiveCellsTest {
     }
 
     @Test
+    public void parkedCellsWaitUntilUnparkedAndAreSaved() {
+        cells.park(15, 1, 0);
+        assertFalse(cells.beginPass(false));
+
+        ActiveCells restored = new ActiveCells();
+        restored.load(0, 0, cells.save(0, 0));
+        assertEquals(1, restored.size());
+
+        cells.unpark(0, 0);
+        assertTrue(cells.beginPass(false));
+        assertTrue(cells.poll(false, position));
+        assertArrayEquals(new int[] { 15, 1, 0 }, position);
+        assertFalse(cells.poll(false, position));
+        assertFalse(cells.beginPass(false));
+        assertNull(cells.save(0, 0));
+    }
+
+    @Test
     public void droppingAChunkRemovesItFromThePass() {
         cells.add(0, 1, 0);
         cells.add(32, 1, 0);

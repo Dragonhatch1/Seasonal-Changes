@@ -1,6 +1,10 @@
 package com.seasonalchanges.water;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import net.minecraft.nbt.NBTTagCompound;
 
 import org.junit.Test;
 
@@ -40,7 +44,9 @@ public class SeaLevelTest {
         assertEquals(0, SeaLevel.amountAt(surface, 61));
         assertEquals(0, SeaLevel.amountAt(surface, 62));
         assertEquals(61, SeaLevel.topY(surface));
-        assertEquals(61, SeaLevel.bottomY(SURFACE_Y, -16));
+        // The full block below the empty top one is the surface, so it has to belong to the sea.
+        assertEquals(60, SeaLevel.bottomY(SURFACE_Y, -16));
+        assertEquals(61, SeaLevel.bottomY(SURFACE_Y, -8));
     }
 
     @Test
@@ -55,6 +61,35 @@ public class SeaLevelTest {
     public void bottomStaysAtNormalSurfaceWhenRaised() {
         assertEquals(62, SeaLevel.bottomY(SURFACE_Y, 0));
         assertEquals(62, SeaLevel.bottomY(SURFACE_Y, 24));
+    }
+
+    @Test
+    public void seaAlwaysHoldsItsOwnTopWater() {
+        for (int level = -496; level <= 64; level++) {
+            int surface = SeaLevel.surfaceUnits(SURFACE_Y, level);
+            assertTrue("level " + level, SeaLevel.amountAt(surface, SeaLevel.bottomY(SURFACE_Y, level)) > 0);
+        }
+        assertEquals(0, SeaLevel.bottomY(SURFACE_Y, -504));
+    }
+
+    @Test
+    public void aRimAboveTheSeaMakesALake() {
+        // Holds water up to the top of y = 62.
+        assertFalse(SeaLevel.isLake(63, SeaLevel.surfaceUnits(SURFACE_Y, 0)));
+        assertTrue(SeaLevel.isLake(63, SeaLevel.surfaceUnits(SURFACE_Y, -1)));
+        assertTrue(SeaLevel.isLake(63, SeaLevel.surfaceUnits(SURFACE_Y, -16)));
+        assertFalse(SeaLevel.isLake(61, SeaLevel.surfaceUnits(SURFACE_Y, -16)));
+    }
+
+    @Test
+    public void runoffWaitIsSaved() {
+        SeaLevel.Data data = new SeaLevel.Data("test");
+        data.ticksSinceRunoff = 1234;
+        NBTTagCompound tag = new NBTTagCompound();
+        data.writeToNBT(tag);
+        SeaLevel.Data restored = new SeaLevel.Data("test");
+        restored.readFromNBT(tag);
+        assertEquals(1234, restored.ticksSinceRunoff);
     }
 
     @Test

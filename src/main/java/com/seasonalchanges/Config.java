@@ -16,6 +16,7 @@ public final class Config {
     public static int waterNearPlayerChunks = 4;
     public static int waterMaxChangesPerChunk = 56;
     public static boolean waterSkipLightCheck = true;
+    public static boolean waterDroplets = true;
     public static boolean seaEnabled = true;
     public static int seaSecondsPerLevel = 2160;
     public static int seaMaxRiseBlocks = 8;
@@ -73,6 +74,12 @@ public final class Config {
             "water",
             waterSkipLightCheck,
             "Cellular engine: when water and air swap and let the same light through, write the chunk directly and skip the light check, which cannot change anything. Turn off if a mod that watches World.setBlock misses water changes.");
+
+        waterDroplets = configuration.getBoolean(
+            "droplets",
+            "water",
+            waterDroplets,
+            "Shows droplets where thin water moves several blocks in one go, within 16 blocks of a player. Particles only: no block updates or chunk redraws.");
 
         rainEnabled = configuration.getBoolean(
             "enabled",

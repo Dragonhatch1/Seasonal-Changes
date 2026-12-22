@@ -7,6 +7,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.ForgeModContainer;
@@ -19,7 +20,13 @@ public class VanillaWaterGrid implements WaterGrid {
     private static final int[][] NEIGHBOURS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 },
         { 0, 0, -1 } };
 
+    /** Most jumps shown each tick, and how near a player must be: the game sends particles no farther. */
+    private static final int MAX_DROPLETS = 16;
+    private static final int DROPLET_RANGE = 16;
+    private static final double DROPLET_SPEED = 0.2;
+
     private final World world;
+    private int droplets;
     private int changes;
 
     /** Changes that turned water to air or back, which make the client relight, and those that only set depth. */
@@ -105,7 +112,11 @@ public class VanillaWaterGrid implements WaterGrid {
     }
 
     private boolean isSea(Chunk chunk, int x, int y, int z) {
-        return sea && y >= seaBottom && y <= seaTop && isSeaColumn(chunk, x, z) && isOpenAbove(chunk, x, y, z);
+        return sea && y >= seaBottom
+            && y <= seaTop
+            && isSeaColumn(chunk, x, z)
+            && !SeaLevel.holdsLake(world, chunk.xPosition, chunk.zPosition, (z & 15) << 4 | (x & 15), seaSurface)
+            && isOpenAbove(chunk, x, y, z);
     }
 
     /**
@@ -187,16 +198,18 @@ public class VanillaWaterGrid implements WaterGrid {
 
     /**
      * Brings one column of a changed sea to the current level, from scanBottom up to scanTop, and wakes the
-     * land beside any change. Columns that are not ocean or beach are left alone.
+     * land beside any change. Columns that are not ocean or beach are left alone. Water below keepBelow stays as a lake
+     * if the sea lies lower than that.
      */
     void catchUpColumn(Chunk chunk, int x, int z, int scanBottom, int scanTop, int keepBelow) {
         if (!sea || !isSeaColumn(chunk, x, z)) return;
         cause(Cause.SEA);
 
+        boolean lake = SeaLevel.isLake(keepBelow, seaSurface);
         int top = Math.min(scanTop, world.getHeight() - 1);
         for (int y = Math.max(0, scanBottom); y <= top; y++) {
-            // Water above the sea that a rim holds in stays as a lake: ordinary water, which rain can fill.
-            if (y > seaTop && y < keepBelow) continue;
+            // Water a rim holds in stays as a lake down to its bed: ordinary water, which rain can fill.
+            if (lake && y < keepBelow) continue;
             if (!isOpenAbove(chunk, x, y, z)) continue;
             int real = realAmount(chunk, x, y, z);
             if (real < 0) continue;
@@ -341,8 +354,15 @@ public class VanillaWaterGrid implements WaterGrid {
      * flags say. Anything else, a washed-away torch for one, goes through World.setBlock.
      */
     private void place(int x, int y, int z, Block old, Block block, int meta, int flags) {
-        if (!Config.waterSkipLightCheck || world.captureBlockSnapshots || (old != Blocks.air && !isVanillaWater(old))) {
+        // While Forge captures a player's placement it tells neighbours itself, later.
+        if (world.captureBlockSnapshots) {
             world.setBlock(x, y, z, block, meta, flags);
+            return;
+        }
+        if (!Config.waterSkipLightCheck || (old != Blocks.air && !isVanillaWater(old))) {
+            if (world.setBlock(x, y, z, block, meta, flags & ~1) && (flags & 1) != 0) {
+                notifyNeighbours(x, y, z, old);
+            }
             return;
         }
         int opacityBefore = old.getLightOpacity(world, x, y, z);
@@ -361,14 +381,18 @@ public class VanillaWaterGrid implements WaterGrid {
         }
     }
 
-    /** World.notifyBlocksOfNeighborChange, except that water neighbours are left to wakeAround. */
+    /**
+     * World.notifyBlocksOfNeighborChange, except that water neighbours are left to wakeAround, and neighbours in
+     * unloaded chunks are skipped: telling them would load the chunk, and water could then flow on into it and load the
+     * next, without end.
+     */
     private void notifyNeighbours(int x, int y, int z, Block old) {
         for (int[] side : NEIGHBOURS) {
             int nx = x + side[0];
             int ny = y + side[1];
             int nz = z + side[2];
             Block neighbour = loadedBlock(nx, ny, nz);
-            if (neighbour != null && isVanillaWater(neighbour)) continue;
+            if (neighbour == null || isVanillaWater(neighbour)) continue;
             world.notifyBlockOfNeighborChange(nx, ny, nz, old);
         }
     }
@@ -427,6 +451,30 @@ public class VanillaWaterGrid implements WaterGrid {
     /** Depth-only changes so far, by cause. */
     int depths(Cause cause) {
         return depths[cause.ordinal()];
+    }
+
+    /**
+     * Shows thin water's jump as a few droplets, in place of placing water in every block on the way. Particles change
+     * no block and redraw no chunk. Only for players close enough to be sent them, and only a few each tick.
+     */
+    @Override
+    public void jumped(int fromX, int fromY, int fromZ, int toX, int toY, int toZ) {
+        if (!Config.waterDroplets || droplets >= MAX_DROPLETS || !(world instanceof WorldServer)) return;
+        double x = fromX + 0.5;
+        double z = fromZ + 0.5;
+        if (world.getClosestPlayer(x, fromY + 0.5, z, DROPLET_RANGE) == null) return;
+
+        droplets++;
+        WorldServer server = (WorldServer) world;
+        if (toY < fromY) {
+            server.func_147487_a("splash", x, fromY + 0.8, z, 3, 0.2, 0.05, 0.2, 0);
+            return;
+        }
+        // A count of 0 sends one droplet with this exact motion: towards where the water went.
+        double dx = toX - fromX;
+        double dz = toZ - fromZ;
+        double speed = DROPLET_SPEED / Math.sqrt(dx * dx + dz * dz);
+        server.func_147487_a("splash", x, fromY + 0.3, z, 0, dx, 0, dz, speed);
     }
 
     /** Wakes the water at and beside a changed position. */

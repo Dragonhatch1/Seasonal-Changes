@@ -11,6 +11,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeModContainer;
 import net.minecraftforge.event.world.ChunkDataEvent;
+import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import com.seasonalchanges.Config;
@@ -195,6 +196,19 @@ public class CellularWater {
             this.grid = grid;
         }
 
+        private boolean besideUnloaded(int x, int z) {
+            int inX = x & 15;
+            int inZ = z & 15;
+            return inX == 0 && !isLoaded(x - 1, z) || inX == 15 && !isLoaded(x + 1, z)
+                || inZ == 0 && !isLoaded(x, z - 1)
+                || inZ == 15 && !isLoaded(x, z + 1);
+        }
+
+        private boolean isLoaded(int x, int z) {
+            return world.getChunkProvider()
+                .chunkExists(x >> 4, z >> 4);
+        }
+
         /** Works through one group's pass until it is done, or the tick's changes or time reach these limits. */
         void run(boolean near, int maxChanges, long deadline) {
             while (grid.changes() < maxChanges && cells.poll(near, position)) {
@@ -214,9 +228,35 @@ public class CellularWater {
                 }
                 if (grid.isSea(x, y, z)) grid.seaStep(x, y, z);
                 else VanillaWater.step(world, grid, x, y, z, world.rand);
+                if (besideUnloaded(x, z) && VanillaWaterGrid.isVanillaWater(world.getBlock(x, y, z))) {
+                    cells.park(x, y, z);
+                }
                 if ((++updates & 15) == 0 && System.nanoTime() >= deadline) break;
             }
         }
+    }
+
+    /** Water that had stopped at the edge of an unloaded chunk may go on once that chunk is there. */
+    @SubscribeEvent
+    public void onChunkReady(ChunkEvent.Load event) {
+        if (event.world.isRemote) return;
+        Simulation simulation = SIMULATIONS.get(event.world);
+        if (simulation == null) return;
+
+        int chunkX = event.getChunk().xPosition;
+        int chunkZ = event.getChunk().zPosition;
+        simulation.cells.unpark(chunkX - 1, chunkZ);
+        simulation.cells.unpark(chunkX + 1, chunkZ);
+        simulation.cells.unpark(chunkX, chunkZ - 1);
+        simulation.cells.unpark(chunkX, chunkZ + 1);
+    }
+
+    /** Queues parked water again, so that it is saved and then dropped along with the chunk's other waiting cells. */
+    @SubscribeEvent
+    public void onChunkUnload(ChunkEvent.Unload event) {
+        if (event.world.isRemote) return;
+        Simulation simulation = SIMULATIONS.get(event.world);
+        if (simulation != null) simulation.cells.unpark(event.getChunk().xPosition, event.getChunk().zPosition);
     }
 
     @SubscribeEvent
@@ -286,6 +326,9 @@ public class CellularWater {
 
     @SubscribeEvent
     public void onWorldUnload(WorldEvent.Unload event) {
+        // In singleplayer a client world unloads on the client thread, which must not touch the server's water.
+        if (event.world.isRemote) return;
+
         takeLoaded();
         SIMULATIONS.remove(event.world);
     }

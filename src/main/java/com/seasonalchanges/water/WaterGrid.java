@@ -24,6 +24,12 @@ public interface WaterGrid {
         return 1;
     }
 
+    /**
+     * Tells of thin water that moved in one go past the blocks between: straight down, or level across a film. For show
+     * only.
+     */
+    default void jumped(int fromX, int fromY, int fromZ, int toX, int toY, int toZ) {}
+
     /** Names the flow rule that the following changes belong to. */
     default void cause(Cause cause) {}
 }

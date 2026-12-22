@@ -44,6 +44,8 @@ final class ActiveCells {
         int[] next = new int[16];
         int nextSize;
         final BitSet queued = new BitSet();
+        /** Cells at the edge of an unloaded chunk, which stood as a wall when they were last looked at. */
+        final BitSet parked = new BitSet();
 
         /** Which group this chunk is in, and whether it is part of that group's current pass. */
         boolean near;
@@ -106,6 +108,20 @@ final class ActiveCells {
         chunk(x >> 4, z >> 4).add(y << 8 | (z & 15) << 4 | x & 15);
     }
 
+    /** Notes water beside an unloaded chunk, to be looked at again when a chunk beside it loads. */
+    void park(int x, int y, int z) {
+        chunk(x >> 4, z >> 4).parked.set(y << 8 | (z & 15) << 4 | x & 15);
+    }
+
+    /** Queues a chunk's parked positions for the next pass. */
+    void unpark(int chunkX, int chunkZ) {
+        ChunkCells cells = chunks.get(key(chunkX, chunkZ));
+        if (cells == null) return;
+        BitSet parked = cells.parked;
+        for (int cell = parked.nextSetBit(0); cell >= 0; cell = parked.nextSetBit(cell + 1)) cells.add(cell);
+        parked.clear();
+    }
+
     boolean passDone(boolean near) {
         Lane lane = lane(near);
         return lane.pass.isEmpty() && lane.deferred.isEmpty();
@@ -160,7 +176,7 @@ final class ActiveCells {
             ChunkCells cells = it.next();
             if (cells.near != near) continue;
             if (cells.nextSize == 0) {
-                it.remove();
+                if (cells.parked.isEmpty()) it.remove();
                 continue;
             }
             cells.startPass();
@@ -204,6 +220,7 @@ final class ActiveCells {
         if (cells == null) return null;
 
         BitSet all = (BitSet) cells.queued.clone();
+        all.or(cells.parked);
         for (int i = cells.currentRead; i < cells.currentSize; i++) all.set(cells.current[i]);
         if (all.isEmpty()) return null;
 

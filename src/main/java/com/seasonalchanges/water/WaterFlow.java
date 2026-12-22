@@ -13,6 +13,8 @@ public final class WaterFlow {
     private static final ThreadLocal<Search> SEARCH = ThreadLocal.withInitial(Search::new);
     /** Water this shallow falls straight to where it lands. */
     private static final int DRIP_UNITS = 2;
+    /** Water this deep pours over an edge beside it. Shallower water spreads across the edge as elsewhere. */
+    private static final int POUR_UNITS = 3;
 
     private WaterFlow() {}
 
@@ -27,6 +29,7 @@ public final class WaterFlow {
 
         boolean fell = amount != before;
 
+        if (amount >= POUR_UNITS && pourOver(grid, x, y, z, amount, max, random)) return true;
         if (shareWithNeighbours(grid, x, y, z, amount, random)) return true;
         if (amount == 1) return drainToDrop(grid, x, y, z, max, searchRadius, random) || fell;
         return levelAtDistance(grid, x, y, z, amount, searchRadius, random) || fell;
@@ -57,7 +60,9 @@ public final class WaterFlow {
      * beneath that if it has room. Stops above anything it would have to wash away, which the normal fall handles.
      */
     private static void land(WaterGrid grid, int x, int y, int z, int units, int max) {
+        int from = y;
         while (grid.amount(x, y - 1, z) == 0 && grid.minimumEntry(x, y - 1, z) <= 1) y--;
+        if (from - y > 1) grid.jumped(x, from, z, x, y, z);
 
         int below = grid.amount(x, y - 1, z);
         if (below > 0 && below < max) {
@@ -66,6 +71,37 @@ public final class WaterFlow {
             units -= moved;
         }
         if (units > 0) grid.setAmount(x, y, z, units);
+    }
+
+    /**
+     * Pours water beside an edge straight into the block below that edge, all but one unit. Sharing with the open block
+     * over the edge would send only half at a time, each part taking several block changes to get down. The unit left
+     * behind keeps a cascade from blinking to air and back while more water follows; it drains once none does.
+     */
+    private static boolean pourOver(WaterGrid grid, int x, int y, int z, int amount, int max, Random random) {
+        int offset = random.nextInt(4);
+        int bestX = 0;
+        int bestZ = 0;
+        int most = 0;
+        for (int i = 0; i < 4; i++) {
+            int[] side = SIDES[(i + offset) % 4];
+            int nx = x + side[0];
+            int nz = z + side[1];
+            if (grid.amount(nx, y, nz) != 0 || grid.minimumEntry(nx, y, nz) > 1) continue;
+            int below = grid.amount(nx, y - 1, nz);
+            if (below < 0) continue;
+            int moved = Math.min(amount - 1, max - below);
+            if (moved <= most || below == 0 && moved < grid.minimumEntry(nx, y - 1, nz)) continue;
+            most = moved;
+            bestX = nx;
+            bestZ = nz;
+        }
+        if (most == 0) return false;
+
+        grid.cause(WaterGrid.Cause.FALL);
+        grid.setAmount(bestX, y - 1, bestZ, grid.amount(bestX, y - 1, bestZ) + most);
+        grid.setAmount(x, y, z, amount - most);
+        return true;
     }
 
     /** Evens out with every side neighbour holding at least two units less. */
@@ -137,6 +173,7 @@ public final class WaterFlow {
                     int below = grid.amount(nx, y - 1, nz);
                     if (below >= 0 && below < max) {
                         grid.cause(WaterGrid.Cause.DRAIN);
+                        if (depth > 0) grid.jumped(x, y, z, nx, y, nz);
                         land(grid, nx, y, nz, 1, max);
                         grid.setAmount(x, y, z, 0);
                         return true;
