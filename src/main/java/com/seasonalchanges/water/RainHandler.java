@@ -3,6 +3,7 @@ package com.seasonalchanges.water;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.block.material.Material;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.biome.BiomeGenBase;
@@ -83,6 +84,8 @@ public class RainHandler {
 
         // The space above the highest block that stops rain: solid ground or water.
         int y = world.getPrecipitationHeight(x, z);
+        // Rain drips through leaves and lands on whatever is beneath the canopy.
+        if (isLeaves(world, x, y - 1, z)) y = belowLeaves(world, x, y - 1, z);
         // Rain on the sea raises the shared sea level instead (see SeaLevel), the same everywhere.
         if (grid.isSea(x, y - 1, z) || grid.isSea(x, y, z)) return;
         // An ocean not yet brought to the current level. Lakes a lowered sea left behind are not sea and do fill.
@@ -94,5 +97,22 @@ public class RainHandler {
         if (surface > 0 && surface < VanillaWater.MAX_UNITS) y--;
 
         WaterFlow.pour(grid, x, y, z, 1, VanillaWater.MAX_UNITS);
+    }
+
+    /** The space above the highest ground or water under the leaf block at y. */
+    private static int belowLeaves(World world, int x, int y, int z) {
+        while (y > 0) {
+            Material material = world.getBlock(x, y - 1, z)
+                .getMaterial();
+            boolean stops = material.blocksMovement() || material.isLiquid();
+            if (stops && !isLeaves(world, x, y - 1, z)) break;
+            y--;
+        }
+        return y;
+    }
+
+    private static boolean isLeaves(World world, int x, int y, int z) {
+        return world.getBlock(x, y, z)
+            .isLeaves(world, x, y, z);
     }
 }

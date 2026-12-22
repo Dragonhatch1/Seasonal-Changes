@@ -17,13 +17,13 @@ public final class Config {
     public static int waterMaxChangesPerChunk = 56;
     public static boolean waterSkipLightCheck = true;
     public static boolean seaEnabled = true;
-    public static int seaSecondsPerLevel = 1200;
+    public static int seaSecondsPerLevel = 2160;
     public static int seaMaxRiseBlocks = 8;
     public static int seaMaxDropBlocks = 2;
     public static boolean seaKeepTrappedLakes = true;
     public static int seaRiverMouthBlocks = 8;
-    public static int seaRunoffUnitsPerLevel = 4096;
-    public static int seaRunoffSecondsPerLevel = 30;
+    public static int seaRunoffUnitsPerLevel = 100000;
+    public static int seaRunoffSecondsPerLevel = 3600;
     public static int seaRunoffMaxBlocks = 0;
     public static int seaSurfaceY = 62;
     public static int seaCatchUpMillis = 3;
