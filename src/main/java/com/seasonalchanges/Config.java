@@ -36,6 +36,8 @@ public final class Config {
     public static int blizzardBuildSeconds = 45;
     public static int blizzardFadeSeconds = 60;
 
+    public static int blizzardFogDistance = 16;
+
     private Config() {}
 
     public static void synchronizeConfiguration(File configFile) {
@@ -219,6 +221,14 @@ public final class Config {
             "Seconds a blizzard takes to build to full strength.");
         blizzardFadeSeconds = configuration
             .getInt("fadeSeconds", "blizzard", blizzardFadeSeconds, 1, 3600, "Seconds a blizzard takes to die away.");
+
+        blizzardFogDistance = configuration.getInt(
+            "fogDistance",
+            "blizzard",
+            blizzardFogDistance,
+            4,
+            256,
+            "How far you can see in the open at the height of a blizzard, in blocks. Set on each player's own computer.");
 
         if (configuration.hasChanged()) {
             configuration.save();
