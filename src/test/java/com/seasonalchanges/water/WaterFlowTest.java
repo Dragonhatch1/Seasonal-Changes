@@ -135,7 +135,45 @@ public class WaterFlowTest {
         assertEquals(8, WaterFlow.pour(box, 0, 0, 0, 8, MAX));
         assertEquals(8, box.cells[0][0][0]);
         assertEquals(5, box.cells[0][1][0]);
-        assertEquals(11, WaterFlow.room(box, 0, 0, 0, 20, MAX));
+    }
+
+    @Test
+    public void bucketsFillA2x2PoolWithoutRisingAboveIt() {
+        Box box = new Box(2, 2, 2);
+        for (int bucket = 0; bucket < 4; bucket++) {
+            assertEquals(8, WaterFlow.fill(box, 0, 0, 0, 8, MAX, 8, true));
+            box.settle();
+            for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) assertEquals(0, box.cells[x][1][z]);
+        }
+        assertEquals(32, box.total());
+    }
+
+    @Test
+    public void bucketGoesSidewaysBeforeUp() {
+        Box box = new Box(2, 2, 1);
+        box.cells[0][0][0] = 5;
+        assertEquals(8, WaterFlow.fill(box, 0, 0, 0, 8, MAX, 8, true));
+        assertEquals(8, box.cells[0][0][0]);
+        assertEquals(5, box.cells[1][0][0]);
+        assertEquals(0, box.cells[0][1][0]);
+    }
+
+    @Test
+    public void bucketStacksUpwardsOnceTheLevelIsFull() {
+        Box box = new Box(2, 2, 1);
+        box.cells[0][0][0] = 8;
+        box.cells[1][0][0] = 5;
+        assertEquals(8, WaterFlow.fill(box, 0, 0, 0, 8, MAX, 8, true));
+        assertEquals(8, box.cells[1][0][0]);
+        assertEquals(5, box.cells[0][1][0]);
+    }
+
+    @Test
+    public void countingAFillChangesNothing() {
+        Box box = new Box(2, 1, 1);
+        box.cells[0][0][0] = 5;
+        assertEquals(11, WaterFlow.fill(box, 0, 0, 0, 20, MAX, 8, false));
+        assertEquals(0, box.changes);
     }
 
     @Test

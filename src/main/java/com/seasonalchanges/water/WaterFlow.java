@@ -148,17 +148,6 @@ public final class WaterFlow {
         return false;
     }
 
-    /** How many of the given units fit in this block and the open blocks above it. */
-    public static int room(WaterGrid grid, int x, int y, int z, int units, int max) {
-        int room = 0;
-        while (room < units) {
-            int current = grid.amount(x, y++, z);
-            if (current < 0) break;
-            room += max - current;
-        }
-        return Math.min(room, units);
-    }
-
     /** Fills this block, then those above it. Returns the units placed. */
     public static int pour(WaterGrid grid, int x, int y, int z, int units, int max) {
         int added = 0;
@@ -174,6 +163,47 @@ public final class WaterFlow {
             y++;
         }
         return added;
+    }
+
+    /**
+     * Places units in this block, then in the open blocks level with it that connect to it, nearest first. Only what
+     * that level cannot hold goes a block up. Returns the units placed, or with apply false, the units that would be.
+     */
+    public static int fill(WaterGrid grid, int x, int y, int z, int units, int max, int radius, boolean apply) {
+        int placed = 0;
+        while (placed < units && grid.amount(x, y, z) >= 0) {
+            placed += fillLevel(grid, x, y, z, units - placed, max, radius, apply);
+            y++;
+        }
+        return placed;
+    }
+
+    /** The part of {@link #fill} within one level. */
+    private static int fillLevel(WaterGrid grid, int x, int y, int z, int units, int max, int radius, boolean apply) {
+        Search search = SEARCH.get();
+        search.begin(radius);
+        int placed = 0;
+
+        while (placed < units && search.hasNext()) {
+            int cell = search.next();
+            int nx = x + search.dx(cell);
+            int nz = z + search.dz(cell);
+            int current = grid.amount(nx, y, nz);
+            if (current < 0) continue;
+            int moved = Math.min(units - placed, max - current);
+            // Too little to wash away what is here, so no water gets past this spot either.
+            if (current == 0 && moved < grid.minimumEntry(nx, y, nz)) continue;
+            if (moved > 0) {
+                if (apply) grid.setAmount(nx, y, nz, current + moved);
+                placed += moved;
+            }
+            if (search.depth[cell] >= radius) continue;
+            for (int[] side : SIDES) {
+                int next = search.index(search.dx(cell) + side[0], search.dz(cell) + side[1]);
+                if (search.visit(next)) search.add(next, search.depth[cell] + 1);
+            }
+        }
+        return placed;
     }
 
     /**

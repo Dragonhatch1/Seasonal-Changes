@@ -33,12 +33,15 @@ public final class VanillaWater {
         }
     }
 
-    /** Adds a bucket of water, stacking upwards. Returns false, changing nothing, if it does not all fit. */
+    /**
+     * Adds a bucket of water, filling out sideways before stacking upwards. Returns false, changing nothing, if it does
+     * not all fit.
+     */
     public static boolean pourBucket(World world, int x, int y, int z) {
         WaterGrid grid = new VanillaWaterGrid(world);
-        if (WaterFlow.room(grid, x, y, z, MAX_UNITS, MAX_UNITS) < MAX_UNITS) return false;
+        if (WaterFlow.fill(grid, x, y, z, MAX_UNITS, MAX_UNITS, SEARCH_RADIUS, false) < MAX_UNITS) return false;
 
-        if (!world.isRemote) WaterFlow.pour(grid, x, y, z, MAX_UNITS, MAX_UNITS);
+        if (!world.isRemote) WaterFlow.fill(grid, x, y, z, MAX_UNITS, MAX_UNITS, SEARCH_RADIUS, true);
         return true;
     }
 

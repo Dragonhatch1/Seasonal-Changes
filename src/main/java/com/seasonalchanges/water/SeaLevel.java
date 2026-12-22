@@ -168,7 +168,8 @@ public class SeaLevel {
 
     /** The lowest level, below normal and so negative, or 0. */
     static int minLevel() {
-        return -Config.seaMaxDropBlocks * UNITS;
+        // Stops with the surface at y = 0: the height sums do not hold below the world.
+        return -Math.min(Config.seaMaxDropBlocks, Config.seaSurfaceY + 1) * UNITS;
     }
 
     /** The lowest block the sea can hold at this level: the normal surface, or its own top when lower. */

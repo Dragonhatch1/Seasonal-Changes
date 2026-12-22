@@ -119,8 +119,8 @@ public final class Config {
             "sea",
             seaMaxDropBlocks,
             0,
-            32,
-            "Lowest the sea can fall, in blocks below normal. A lower sea uncovers shallows and drains river mouths.");
+            63,
+            "Lowest the sea can fall, in blocks below normal. A lower sea uncovers shallows and drains river mouths. The sea never falls past the bottom of the world.");
         seaKeepTrappedLakes = configuration.getBoolean(
             "keepTrappedLakes",
             "sea",
