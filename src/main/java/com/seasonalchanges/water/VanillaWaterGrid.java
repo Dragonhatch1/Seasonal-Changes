@@ -7,6 +7,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.ForgeModContainer;
 
@@ -91,7 +92,8 @@ public class VanillaWaterGrid implements WaterGrid {
     // ---- The sea -----------------------------------------------------------------------------------------------
 
     /**
-     * Whether water could be here and it belongs to the sea: an ocean column, from the normal surface (or the sea's
+     * Whether water could be here and it belongs to the sea: an ocean or beach column, from the normal surface (or the
+     * sea's
      * own top, when it is below normal) up to the sea level, with nothing but water above. The sea is not simulated: it
      * keeps its level, so water flowing into it is
      * taken in and water it gives to the land is replaced.
@@ -103,7 +105,7 @@ public class VanillaWaterGrid implements WaterGrid {
     }
 
     private boolean isSea(Chunk chunk, int x, int y, int z) {
-        return sea && y >= seaBottom && y <= seaTop && isOceanColumn(chunk, x, z) && isOpenAbove(chunk, x, y, z);
+        return sea && y >= seaBottom && y <= seaTop && isSeaColumn(chunk, x, z) && isOpenAbove(chunk, x, y, z);
     }
 
     /**
@@ -115,11 +117,23 @@ public class VanillaWaterGrid implements WaterGrid {
             || y > Config.seaSurfaceY + Config.seaMaxRiseBlocks + 1
             || y >= world.getHeight()) return false;
         Chunk chunk = loadedChunk(x >> 4, z >> 4);
-        return chunk != null && isVanillaWater(chunk.getBlock(x & 15, y, z & 15)) && isOceanColumn(chunk, x, z);
+        return chunk != null && isVanillaWater(chunk.getBlock(x & 15, y, z & 15)) && isSeaColumn(chunk, x, z);
     }
 
-    private boolean isOceanColumn(Chunk chunk, int x, int z) {
-        return SeaLevel.isOcean(chunk.getBiomeGenForWorldCoords(x & 15, z & 15, world.getWorldChunkManager()));
+    private boolean isSeaColumn(Chunk chunk, int x, int z) {
+        if (SeaLevel.isSeaBiome(biome(chunk, x, z))) return true;
+        byte[] joined = SeaLevel.joinedColumns(world, chunk.xPosition, chunk.zPosition);
+        return joined != null && joined[(z & 15) << 4 | (x & 15)] != 0;
+    }
+
+    private BiomeGenBase biome(Chunk chunk, int x, int z) {
+        return chunk.getBiomeGenForWorldCoords(x & 15, z & 15, world.getWorldChunkManager());
+    }
+
+    /** The biome of this column, or null in an unloaded chunk. */
+    BiomeGenBase biomeAt(int x, int z) {
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        return chunk == null ? null : biome(chunk, x, z);
     }
 
     /** Whether only water lies between this position and the sky. Roofs and overhangs keep the sea out. */
@@ -165,10 +179,10 @@ public class VanillaWaterGrid implements WaterGrid {
 
     /**
      * Brings one column of a changed sea to the current level, from scanBottom up to scanTop, and wakes the
-     * land beside any change. Columns that are not ocean are left alone.
+     * land beside any change. Columns that are not ocean or beach are left alone.
      */
     void catchUpColumn(Chunk chunk, int x, int z, int scanBottom, int scanTop, int keepBelow) {
-        if (!sea || !isOceanColumn(chunk, x, z)) return;
+        if (!sea || !isSeaColumn(chunk, x, z)) return;
         cause(Cause.SEA);
 
         int top = Math.min(scanTop, world.getHeight() - 1);
@@ -183,6 +197,10 @@ public class VanillaWaterGrid implements WaterGrid {
             if (real == target) continue;
 
             write(x, y, z, target, true);
+            // A lily pad would be left hanging in the air, since quiet writes tell no neighbour.
+            if (target == 0 && y + 1 < world.getHeight() && world.getBlock(x, y + 1, z) == Blocks.waterlily) {
+                world.setBlock(x, y + 1, z, Blocks.air, 0, quietFlags(x, y + 1, z));
+            }
             wakeShore(x, y, z);
         }
     }

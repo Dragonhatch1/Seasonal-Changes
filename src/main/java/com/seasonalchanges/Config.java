@@ -20,6 +20,7 @@ public final class Config {
     public static int seaMaxRiseBlocks = 8;
     public static int seaMaxDropBlocks = 2;
     public static boolean seaKeepTrappedLakes = true;
+    public static int seaRiverMouthBlocks = 8;
     public static int seaSurfaceY = 62;
     public static int seaCatchUpMillis = 3;
 
@@ -114,6 +115,13 @@ public final class Config {
             "sea",
             seaKeepTrappedLakes,
             "When the sea drops, leave the water a rim holds in as a lake that rain can fill, instead of draining it. Each chunk is checked once, over the three by three chunks around it, so basins wider than that still drain.");
+        seaRiverMouthBlocks = configuration.getInt(
+            "riverMouthBlocks",
+            "sea",
+            seaRiverMouthBlocks,
+            0,
+            16,
+            "How far up a river, in blocks from the nearest ocean or beach, its water follows the sea level. 0 leaves rivers alone. Chunks already checked keep their old reach.");
         seaSurfaceY = configuration.getInt(
             "surfaceY",
             "sea",

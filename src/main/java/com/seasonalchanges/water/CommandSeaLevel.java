@@ -139,6 +139,7 @@ public class CommandSeaLevel extends CommandBase {
 
         lowLand(sender, world, surface, normal);
         say(sender, SeaLevel.lakeReport(world));
+        say(sender, SeaLevel.joinReport(world));
     }
 
     /**
@@ -157,14 +158,14 @@ public class CommandSeaLevel extends CommandBase {
                 if (!world.getChunkProvider()
                     .chunkExists(x >> 4, z >> 4)) continue;
                 Chunk chunk = world.getChunkFromBlockCoords(x, z);
-                boolean ocean = SeaLevel
-                    .isOcean(chunk.getBiomeGenForWorldCoords(x & 15, z & 15, world.getWorldChunkManager()));
+                boolean sea = SeaLevel
+                    .isSeaBiome(chunk.getBiomeGenForWorldCoords(x & 15, z & 15, world.getWorldChunkManager()));
 
                 // The ground: below any water standing on it.
                 int y = chunk.getPrecipitationHeight(x & 15, z & 15);
                 while (y > 0 && VanillaWaterGrid.isVanillaWater(chunk.getBlock(x & 15, y - 1, z & 15))) y--;
 
-                if (ocean) {
+                if (sea) {
                     if (y * UNITS >= surface && y * UNITS < normal) uncovered++;
                     continue;
                 }
