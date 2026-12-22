@@ -146,7 +146,8 @@ public class VanillaWaterGrid implements WaterGrid {
     }
 
     /**
-     * Moves the sea at a position of it: corrects its own water if it differs, and fills each side neighbour that is
+     * Moves the sea at a position of it: corrects its own water if it differs, fills any room below, and fills each
+     * side neighbour that is
      * not sea and is two or more units lower up to the sea's level. The filled land then spreads further by the normal
      * rules, which wake this block again whenever it drops.
      */
@@ -154,6 +155,12 @@ public class VanillaWaterGrid implements WaterGrid {
         int level = SeaLevel.amountAt(seaSurface, y);
         cause(Cause.SEA);
         correct(x, y, z, level);
+
+        // The sea rests on nothing but full water: over a cave mouth or a hole it pours down.
+        if (gapBelow(x, y, z)) {
+            SeaLevel.takeIn(world, realAmount(x, y - 1, z) - VanillaWater.MAX_UNITS);
+            write(x, y - 1, z, VanillaWater.MAX_UNITS, false);
+        }
 
         for (int[] side : NEIGHBOURS) {
             if (side[1] != 0) continue;
@@ -167,6 +174,7 @@ public class VanillaWaterGrid implements WaterGrid {
             int other = realAmount(nx, y, nz);
             if (other < 0 || other > level - 2) continue;
             if (other == 0 && level < minimumEntry(nx, y, nz)) continue;
+            SeaLevel.takeIn(world, other - level);
             write(nx, y, nz, level, false);
         }
     }
@@ -234,7 +242,13 @@ public class VanillaWaterGrid implements WaterGrid {
             if (isVanillaWater(block)) wake(nx, ny, nz);
             if (side[1] == 0 && realAmount(nx, ny, nz) >= 0) bordersLand = true;
         }
-        if (bordersLand && isVanillaWater(world.getBlock(x, y, z))) wake(x, y, z);
+        if ((bordersLand || gapBelow(x, y, z)) && isVanillaWater(world.getBlock(x, y, z))) wake(x, y, z);
+    }
+
+    /** Whether the block under this one is not sea and has room for more water. */
+    private boolean gapBelow(int x, int y, int z) {
+        int below = realAmount(x, y - 1, z);
+        return below >= 0 && below < VanillaWater.MAX_UNITS && !isSea(x, y - 1, z);
     }
 
     /** The chunk at these chunk coordinates, or null if it is not loaded. Never loads one. */
@@ -251,7 +265,10 @@ public class VanillaWaterGrid implements WaterGrid {
     @Override
     public void setAmount(int x, int y, int z, int amount) {
         // The sea keeps its level: water flowing into it is taken in, water it gives away is replaced.
-        if (isSea(x, y, z)) return;
+        if (isSea(x, y, z)) {
+            SeaLevel.takeIn(world, amount - SeaLevel.amountAt(seaSurface, y));
+            return;
+        }
         write(x, y, z, amount, false);
     }
 

@@ -12,15 +12,22 @@ public class ActiveCellsTest {
 
     private final ActiveCells cells = new ActiveCells();
     private final int[] position = new int[3];
+    private final ActiveCells.Nearness nearOrigin = new ActiveCells.Nearness() {
+
+        @Override
+        public boolean isNear(int chunkX, int chunkZ) {
+            return chunkX == 0 && chunkZ == 0;
+        }
+    };
 
     @Test
     public void positionsSurviveEncodingIncludingNegativeChunks() {
         cells.add(-1, 255, -17);
-        assertTrue(cells.beginPass());
-        assertTrue(cells.poll(position));
+        assertTrue(cells.beginPass(false));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { -1, 255, -17 }, position);
-        assertFalse(cells.poll(position));
-        assertTrue(cells.passDone());
+        assertFalse(cells.poll(false, position));
+        assertTrue(cells.passDone(false));
     }
 
     @Test
@@ -33,23 +40,23 @@ public class ActiveCellsTest {
     @Test
     public void cellsWokenDuringAPassWaitForTheNext() {
         cells.add(0, 1, 0);
-        cells.beginPass();
-        assertTrue(cells.poll(position));
+        cells.beginPass(false);
+        assertTrue(cells.poll(false, position));
         cells.add(0, 1, 0);
-        assertFalse(cells.poll(position));
+        assertFalse(cells.poll(false, position));
 
-        assertTrue(cells.beginPass());
-        assertTrue(cells.poll(position));
-        assertFalse(cells.poll(position));
-        assertFalse(cells.beginPass());
+        assertTrue(cells.beginPass(false));
+        assertTrue(cells.poll(false, position));
+        assertFalse(cells.poll(false, position));
+        assertFalse(cells.beginPass(false));
     }
 
     @Test
     public void savingKeepsUnfinishedAndNewlyWokenCells() {
         cells.add(1, 1, 1);
         cells.add(2, 1, 1);
-        cells.beginPass();
-        cells.poll(position);
+        cells.beginPass(false);
+        cells.poll(false, position);
         cells.add(3, 1, 1);
 
         ActiveCells restored = new ActiveCells();
@@ -61,13 +68,13 @@ public class ActiveCellsTest {
     public void droppingAChunkRemovesItFromThePass() {
         cells.add(0, 1, 0);
         cells.add(32, 1, 0);
-        cells.beginPass();
+        cells.beginPass(false);
         cells.dropChunk(0, 0);
 
         assertNull(cells.save(0, 0));
-        assertTrue(cells.poll(position));
+        assertTrue(cells.poll(false, position));
         assertEquals(32, position[0]);
-        assertFalse(cells.poll(position));
+        assertFalse(cells.poll(false, position));
     }
 
     @Test
@@ -76,27 +83,27 @@ public class ActiveCellsTest {
         cells.add(1, 1, 0);
         cells.add(16, 1, 0);
         cells.add(32, 1, 0);
-        cells.beginPass();
+        cells.beginPass(false);
 
-        assertTrue(cells.poll(position));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 0, 1, 0 }, position);
-        assertTrue(cells.poll(position));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 1, 1, 0 }, position);
-        cells.deferChunk();
+        cells.deferChunk(false);
 
         // The rest of the tick goes to other chunks.
-        assertTrue(cells.poll(position));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 16, 1, 0 }, position);
-        assertTrue(cells.poll(position));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 32, 1, 0 }, position);
-        assertFalse(cells.poll(position));
-        assertFalse(cells.passDone());
+        assertFalse(cells.poll(false, position));
+        assertFalse(cells.passDone(false));
 
         cells.resumeDeferred();
-        assertTrue(cells.poll(position));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 1, 1, 0 }, position);
-        assertFalse(cells.poll(position));
-        assertTrue(cells.passDone());
+        assertFalse(cells.poll(false, position));
+        assertTrue(cells.passDone(false));
     }
 
     @Test
@@ -104,30 +111,30 @@ public class ActiveCellsTest {
         cells.add(0, 1, 0);
         cells.add(16, 1, 0);
         cells.add(32, 1, 0);
-        cells.beginPass();
+        cells.beginPass(false);
 
-        cells.poll(position);
-        cells.deferChunk();
-        cells.poll(position);
-        cells.deferChunk();
+        cells.poll(false, position);
+        cells.deferChunk(false);
+        cells.poll(false, position);
+        cells.deferChunk(false);
 
         cells.resumeDeferred();
-        cells.poll(position);
+        cells.poll(false, position);
         assertEquals(0, position[0]);
-        cells.poll(position);
+        cells.poll(false, position);
         assertEquals(16, position[0]);
-        cells.poll(position);
+        cells.poll(false, position);
         assertEquals(32, position[0]);
     }
 
     @Test
     public void droppingADeferredChunkForgetsIt() {
         cells.add(0, 1, 0);
-        cells.beginPass();
-        cells.poll(position);
-        cells.deferChunk();
+        cells.beginPass(false);
+        cells.poll(false, position);
+        cells.deferChunk(false);
         cells.dropChunk(0, 0);
-        assertTrue(cells.passDone());
+        assertTrue(cells.passDone(false));
     }
 
     @Test
@@ -135,21 +142,55 @@ public class ActiveCellsTest {
         cells.add(0, 1, 0);
         cells.dropChunk(0, 0);
         cells.add(1, 1, 0);
-        assertTrue(cells.beginPass());
-        assertTrue(cells.poll(position));
+        assertTrue(cells.beginPass(false));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 1, 1, 0 }, position);
     }
 
     @Test
     public void aChunkEmptiedByAPassIsQueuedWhenWokenAgain() {
         cells.add(0, 1, 0);
-        cells.beginPass();
-        cells.poll(position);
-        assertFalse(cells.poll(position));
-        assertFalse(cells.beginPass());
+        cells.beginPass(false);
+        cells.poll(false, position);
+        assertFalse(cells.poll(false, position));
+        assertFalse(cells.beginPass(false));
         cells.add(2, 1, 0);
-        assertTrue(cells.beginPass());
-        assertTrue(cells.poll(position));
+        assertTrue(cells.beginPass(false));
+        assertTrue(cells.poll(false, position));
         assertArrayEquals(new int[] { 2, 1, 0 }, position);
+    }
+
+    @Test
+    public void nearWaterStepsAgainWhileFarWaterIsStillWaiting() {
+        cells.add(0, 1, 0);
+        cells.add(160, 1, 0);
+        cells.assign(nearOrigin);
+        cells.beginPass(true);
+        cells.beginPass(false);
+
+        assertTrue(cells.poll(true, position));
+        cells.add(1, 1, 0);
+        assertFalse(cells.poll(true, position));
+        assertTrue(cells.beginPass(true));
+        assertTrue(cells.poll(true, position));
+        assertEquals(1, position[0]);
+
+        assertTrue(cells.poll(false, position));
+        assertEquals(160, position[0]);
+    }
+
+    @Test
+    public void aChunkChangingGroupsKeepsTheRestOfItsPass() {
+        cells.add(0, 1, 0);
+        cells.add(1, 1, 0);
+        cells.beginPass(false);
+        cells.poll(false, position);
+
+        cells.assign(nearOrigin);
+        assertTrue(cells.passDone(false));
+        assertEquals(1, cells.nearSize());
+        assertTrue(cells.poll(true, position));
+        assertEquals(1, position[0]);
+        assertFalse(cells.poll(true, position));
     }
 }

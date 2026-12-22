@@ -64,6 +64,8 @@ public class SeaLevel {
         int level;
         /** Fraction of a unit of rain collected towards the next one. */
         double rainProgress;
+        /** Water taken in towards the next unit of a lowered sea. Negative when the sea has given out more. */
+        int runoff;
 
         public Data(String name) {
             super(name);
@@ -73,12 +75,14 @@ public class SeaLevel {
         public void readFromNBT(NBTTagCompound tag) {
             level = tag.getInteger("level");
             rainProgress = tag.getDouble("rainProgress");
+            runoff = tag.getInteger("runoff");
         }
 
         @Override
         public void writeToNBT(NBTTagCompound tag) {
             tag.setInteger("level", level);
             tag.setDouble("rainProgress", rainProgress);
+            tag.setInteger("runoff", runoff);
         }
     }
 
@@ -102,6 +106,10 @@ public class SeaLevel {
         final Set<Long> pending = Collections.newSetFromMap(new ConcurrentHashMap<Long, Boolean>());
         int joinChecks;
         long joinNanos;
+
+        /** Water the sea has taken in, less what it gave out, since the last tick. */
+        int intake;
+        int ticksSinceRunoff;
 
         /** Multiplies how fast rain raises the sea. Not saved: for testing. */
         double speed = 1;
@@ -168,6 +176,18 @@ public class SeaLevel {
         return Math.min(surfaceY, topY(surfaceUnits(surfaceY, level)));
     }
 
+    /** Most water given out that later intake has to make up first, in unit rises. */
+    private static final int MAX_DEBT = 8;
+
+    /**
+     * The runoff banked after this much more intake. At most one rise is held ready, so the sea does not keep rising
+     * long after the water stops, and the debt is capped so one large breach cannot block it for good.
+     */
+    static int bank(int banked, int intake, int perLevel) {
+        long total = (long) banked + intake;
+        return (int) Math.max(-(long) MAX_DEBT * perLevel, Math.min(perLevel, total));
+    }
+
     // ---- State -------------------------------------------------------------------------------------------------
 
     /** Whether this world has a shared sea level. */
@@ -203,6 +223,45 @@ public class SeaLevel {
             state.moved = 0;
         }
         return target;
+    }
+
+    /** Records water flowing into the sea, or out of it when negative. */
+    static void takeIn(World world, int units) {
+        state(world).intake += units;
+    }
+
+    /** Raises the sea by the water running into it, up to the runoff ceiling and no faster than the configured rate. */
+    private static void runoff(World world, State state, Data data) {
+        int intake = state.intake;
+        state.intake = 0;
+        state.ticksSinceRunoff++;
+        int perLevel = Config.seaRunoffUnitsPerLevel;
+        if (perLevel <= 0 || data.level >= runoffCeiling() || state.changing) {
+            if (data.runoff != 0) {
+                data.runoff = 0;
+                data.markDirty();
+            }
+            return;
+        }
+        int banked = bank(data.runoff, intake, perLevel);
+        if (banked >= perLevel && state.ticksSinceRunoff >= Config.seaRunoffSecondsPerLevel * TICKS_PER_SECOND) {
+            banked -= perLevel;
+            state.ticksSinceRunoff = 0;
+            setLevel(world, data.level + 1);
+        }
+        if (banked != data.runoff) {
+            data.runoff = banked;
+            data.markDirty();
+        }
+    }
+
+    /** The level runoff stops at, in units: normal unless set higher, and never above the sea's highest. */
+    static int runoffCeiling() {
+        return Math.min(maxLevel(), Config.seaRunoffMaxBlocks * UNITS);
+    }
+
+    static int bankedRunoff(World world) {
+        return data(world).runoff;
     }
 
     static void setSpeed(World world, double speed) {
@@ -328,6 +387,8 @@ public class SeaLevel {
             }
             if (data.level == state.target) state.changing = false;
         }
+
+        runoff(world, state, data);
 
         if (++state.ticks % SWEEP_TICKS == 0) forgetUnloaded(world, state);
         catchUp(world, state, data.level);

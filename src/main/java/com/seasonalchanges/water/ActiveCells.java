@@ -10,8 +10,25 @@ import java.util.Map;
 /**
  * The positions whose water might still move, grouped by chunk. Work is done in passes: cells woken during a pass wait
  * for the next one, so water advances one step per pass however many ticks a pass takes.
+ * <p>
+ * Chunks near a player and the rest have passes of their own, so a large backlog far away does not hold back the next
+ * step of water close by.
  */
 final class ActiveCells {
+
+    /** Says which chunks are near a player. */
+    interface Nearness {
+
+        boolean isNear(int chunkX, int chunkZ);
+    }
+
+    /** One group's current pass. */
+    private static final class Lane {
+
+        final ArrayDeque<ChunkCells> pass = new ArrayDeque<ChunkCells>();
+        /** Chunks of the current pass set aside until the next tick, in the order they were set aside. */
+        final ArrayDeque<ChunkCells> deferred = new ArrayDeque<ChunkCells>();
+    }
 
     private static final class ChunkCells {
 
@@ -27,6 +44,10 @@ final class ActiveCells {
         int[] next = new int[16];
         int nextSize;
         final BitSet queued = new BitSet();
+
+        /** Which group this chunk is in, and whether it is part of that group's current pass. */
+        boolean near;
+        boolean inPass;
 
         ChunkCells(int chunkX, int chunkZ) {
             this.chunkX = chunkX;
@@ -52,9 +73,12 @@ final class ActiveCells {
     }
 
     private final Map<Long, ChunkCells> chunks = new LinkedHashMap<Long, ChunkCells>();
-    private final ArrayDeque<ChunkCells> pass = new ArrayDeque<ChunkCells>();
-    /** Chunks of the current pass set aside until the next tick, in the order they were set aside. */
-    private final ArrayDeque<ChunkCells> deferred = new ArrayDeque<ChunkCells>();
+    private final Lane nearLane = new Lane();
+    private final Lane farLane = new Lane();
+
+    private Lane lane(boolean near) {
+        return near ? nearLane : farLane;
+    }
 
     /** The chunk last looked up. Water wakes its neighbours, so lookups mostly repeat a chunk. */
     private ChunkCells lastCells;
@@ -82,49 +106,77 @@ final class ActiveCells {
         chunk(x >> 4, z >> 4).add(y << 8 | (z & 15) << 4 | x & 15);
     }
 
-    boolean passDone() {
-        return pass.isEmpty() && deferred.isEmpty();
+    boolean passDone(boolean near) {
+        Lane lane = lane(near);
+        return lane.pass.isEmpty() && lane.deferred.isEmpty();
+    }
+
+    /**
+     * Moves chunks between the groups, taking what is left of their current pass with them. Call after
+     * {@link #resumeDeferred}.
+     */
+    void assign(Nearness nearness) {
+        for (ChunkCells cells : chunks.values()) {
+            boolean near = nearness.isNear(cells.chunkX, cells.chunkZ);
+            if (near == cells.near) continue;
+            if (cells.inPass) {
+                lane(cells.near).pass.remove(cells);
+                lane(near).pass.add(cells);
+            }
+            cells.near = near;
+        }
     }
 
     /**
      * Puts back the position last polled and sets its chunk aside for the rest of the tick, so the pass goes on with
      * other chunks. Call only right after a successful {@link #poll}.
      */
-    void deferChunk() {
-        ChunkCells cells = pass.poll();
+    void deferChunk(boolean near) {
+        Lane lane = lane(near);
+        ChunkCells cells = lane.pass.poll();
         cells.currentRead--;
-        deferred.add(cells);
+        lane.deferred.add(cells);
     }
 
     /**
      * Returns chunks set aside to the front of the pass, ahead of those not yet reached. Call at the start of a tick.
      */
     void resumeDeferred() {
-        while (!deferred.isEmpty()) pass.addFirst(deferred.pollLast());
+        for (boolean near : new boolean[] { true, false }) {
+            Lane lane = lane(near);
+            while (!lane.deferred.isEmpty()) lane.pass.addFirst(lane.deferred.pollLast());
+        }
     }
 
-    /** Starts a pass over everything queued. Call only when the last one is done. False if nothing is waiting. */
-    boolean beginPass() {
+    /**
+     * Starts a pass over everything queued in one group. Call only when its last one is done. False if nothing is
+     * waiting.
+     */
+    boolean beginPass(boolean near) {
+        Lane lane = lane(near);
         lastCells = null;
         for (Iterator<ChunkCells> it = chunks.values()
             .iterator(); it.hasNext();) {
             ChunkCells cells = it.next();
+            if (cells.near != near) continue;
             if (cells.nextSize == 0) {
                 it.remove();
                 continue;
             }
             cells.startPass();
-            pass.add(cells);
+            cells.inPass = true;
+            lane.pass.add(cells);
         }
-        return !pass.isEmpty();
+        return !lane.pass.isEmpty();
     }
 
-    /** Takes the next position of the current pass into {x, y, z}. False once the pass is done. */
-    boolean poll(int[] position) {
+    /** Takes the next position of a group's current pass into {x, y, z}. False once the pass is done. */
+    boolean poll(boolean near, int[] position) {
+        ArrayDeque<ChunkCells> pass = lane(near).pass;
         while (!pass.isEmpty()) {
             ChunkCells cells = pass.peek();
             if (cells.currentRead >= cells.currentSize) {
-                pass.poll();
+                pass.poll().inPass = false;
                 continue;
             }
             int cell = cells.current[cells.currentRead++];
@@ -140,8 +192,9 @@ final class ActiveCells {
         ChunkCells cells = chunks.remove(key(chunkX, chunkZ));
         if (cells == lastCells) lastCells = null;
         if (cells != null) {
-            pass.remove(cells);
-            deferred.remove(cells);
+            Lane lane = lane(cells.near);
+            lane.pass.remove(cells);
+            lane.deferred.remove(cells);
         }
     }
 
@@ -168,7 +221,18 @@ final class ActiveCells {
     /** Positions waiting, counting one twice if it is in both this pass and the next. */
     int size() {
         int size = 0;
-        for (ChunkCells cells : chunks.values()) size += cells.currentSize - cells.currentRead + cells.nextSize;
+        for (ChunkCells cells : chunks.values()) size += waiting(cells);
         return size;
+    }
+
+    /** As {@link #size}, for chunks near a player only. */
+    int nearSize() {
+        int size = 0;
+        for (ChunkCells cells : chunks.values()) if (cells.near) size += waiting(cells);
+        return size;
+    }
+
+    private static int waiting(ChunkCells cells) {
+        return cells.currentSize - cells.currentRead + cells.nextSize;
     }
 }

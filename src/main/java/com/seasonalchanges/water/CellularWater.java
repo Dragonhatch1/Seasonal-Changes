@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeModContainer;
 import net.minecraftforge.event.world.ChunkDataEvent;
@@ -29,7 +31,8 @@ public class CellularWater {
     private static final class Simulation {
 
         final ActiveCells cells = new ActiveCells();
-        int ticksSinceStep;
+        int ticksSinceNearStep;
+        int ticksSinceFarStep;
 
         /** Totals for the second being measured, and those of the last full one. */
         int ticks;
@@ -136,13 +139,83 @@ public class CellularWater {
 
     static String stats(World world) {
         Simulation simulation = simulation(world);
-        return simulation.cells.size() + " cells waiting; " + simulation.report;
+        return simulation.cells.size() + " cells waiting ("
+            + simulation.cells.nearSize()
+            + " near players); "
+            + simulation.report;
     }
 
     private static void takeLoaded() {
         Loaded loaded;
         while ((loaded = LOADED.poll()) != null) {
             simulation(loaded.world).cells.load(loaded.chunkX, loaded.chunkZ, loaded.cells);
+        }
+    }
+
+    /** Chunks within the configured distance of any player. None when that distance is 0. */
+    private static ActiveCells.Nearness nearPlayers(World world) {
+        final int reach = Config.waterNearPlayerChunks;
+        final int[] players = new int[world.playerEntities.size() * 2];
+        for (int i = 0; i < players.length; i += 2) {
+            EntityPlayer player = (EntityPlayer) world.playerEntities.get(i / 2);
+            players[i] = MathHelper.floor_double(player.posX) >> 4;
+            players[i + 1] = MathHelper.floor_double(player.posZ) >> 4;
+        }
+        return new ActiveCells.Nearness() {
+
+            @Override
+            public boolean isNear(int chunkX, int chunkZ) {
+                if (reach <= 0) return false;
+                for (int i = 0; i < players.length; i += 2) {
+                    if (Math.abs(chunkX - players[i]) <= reach && Math.abs(chunkZ - players[i + 1]) <= reach) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
+    }
+
+    /** One tick's work in one world, shared by the near and far groups. */
+    private static final class Tick {
+
+        final World world;
+        final ActiveCells cells;
+        final VanillaWaterGrid grid;
+        // One step writes up to about five blocks, so stop a chunk short of the threshold.
+        final int chunkCap = Math
+            .max(1, Math.min(Config.waterMaxChangesPerChunk, ForgeModContainer.clumpingThreshold - 8));
+        final int[] position = new int[3];
+        int updates;
+        int deferrals;
+
+        Tick(World world, ActiveCells cells, VanillaWaterGrid grid) {
+            this.world = world;
+            this.cells = cells;
+            this.grid = grid;
+        }
+
+        /** Works through one group's pass until it is done, or the tick's changes or time reach these limits. */
+        void run(boolean near, int maxChanges, long deadline) {
+            while (grid.changes() < maxChanges && cells.poll(near, position)) {
+                int x = position[0];
+                int y = position[1];
+                int z = position[2];
+                // An unloaded chunk was saved with its waiting cells, which come back when it loads.
+                if (!world.getChunkProvider()
+                    .chunkExists(x >> 4, z >> 4)) {
+                    cells.dropChunk(x >> 4, z >> 4);
+                    continue;
+                }
+                if (grid.chunkChanges(x >> 4, z >> 4) >= chunkCap) {
+                    cells.deferChunk(near);
+                    deferrals++;
+                    continue;
+                }
+                if (grid.isSea(x, y, z)) grid.seaStep(x, y, z);
+                else VanillaWater.step(world, grid, x, y, z, world.rand);
+                if ((++updates & 15) == 0 && System.nanoTime() >= deadline) break;
+            }
         }
     }
 
@@ -158,39 +231,30 @@ public class CellularWater {
         long start = System.nanoTime();
         long deadline = start + Config.waterBudgetMillis * 1000000L;
         VanillaWaterGrid grid = new VanillaWaterGrid(world);
-        int updates = 0;
 
         cells.resumeDeferred();
-        simulation.ticksSinceStep++;
-        if (cells.passDone() && simulation.ticksSinceStep >= Config.waterTicksPerStep && cells.beginPass()) {
-            simulation.ticksSinceStep = 0;
+        cells.assign(nearPlayers(world));
+        simulation.ticksSinceNearStep++;
+        simulation.ticksSinceFarStep++;
+        if (cells.passDone(true) && simulation.ticksSinceNearStep >= Config.waterTicksPerStep
+            && cells.beginPass(true)) {
+            simulation.ticksSinceNearStep = 0;
+        }
+        if (cells.passDone(false) && simulation.ticksSinceFarStep >= Config.waterTicksPerStep
+            && cells.beginPass(false)) {
+            simulation.ticksSinceFarStep = 0;
         }
 
-        // One step writes up to about five blocks, so stop a chunk short of the threshold.
-        int chunkCap = Math.max(1, Math.min(Config.waterMaxChangesPerChunk, ForgeModContainer.clumpingThreshold - 8));
-        int deferrals = 0;
-        int[] position = new int[3];
-        while (grid.changes() < Config.waterMaxChangesPerTick && cells.poll(position)) {
-            int x = position[0];
-            int y = position[1];
-            int z = position[2];
-            // An unloaded chunk was saved with its waiting cells, which come back when it loads.
-            if (!world.getChunkProvider()
-                .chunkExists(x >> 4, z >> 4)) {
-                cells.dropChunk(x >> 4, z >> 4);
-                continue;
-            }
-            if (grid.chunkChanges(x >> 4, z >> 4) >= chunkCap) {
-                cells.deferChunk();
-                deferrals++;
-                continue;
-            }
-            if (grid.isSea(x, y, z)) grid.seaStep(x, y, z);
-            else VanillaWater.step(world, grid, x, y, z, world.rand);
-            if ((++updates & 15) == 0 && System.nanoTime() >= deadline) break;
-        }
-
-        simulation.record(System.nanoTime() - start, updates, deferrals, grid);
+        // Water near players goes first, but leaves a fifth of each limit so that the rest never stops.
+        int max = Config.waterMaxChangesPerTick;
+        long budget = deadline - start;
+        boolean share = !cells.passDone(false);
+        Tick tick = new Tick(world, cells, grid);
+        tick.run(true, share ? max - max / 5 : max, share ? deadline - budget / 5 : deadline);
+        tick.run(false, max, deadline);
+        // Whatever the rest did not need.
+        tick.run(true, max, deadline);
+        simulation.record(System.nanoTime() - start, tick.updates, tick.deferrals, grid);
     }
 
     @SubscribeEvent

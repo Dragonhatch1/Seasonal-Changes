@@ -13,6 +13,7 @@ public final class Config {
     public static int waterBudgetMillis = 5;
     public static int waterMaxChangesPerTick = 2000;
     public static int waterTicksPerStep = 1;
+    public static int waterNearPlayerChunks = 4;
     public static int waterMaxChangesPerChunk = 56;
     public static boolean waterSkipLightCheck = true;
     public static boolean seaEnabled = true;
@@ -21,6 +22,9 @@ public final class Config {
     public static int seaMaxDropBlocks = 2;
     public static boolean seaKeepTrappedLakes = true;
     public static int seaRiverMouthBlocks = 8;
+    public static int seaRunoffUnitsPerLevel = 4096;
+    public static int seaRunoffSecondsPerLevel = 30;
+    public static int seaRunoffMaxBlocks = 0;
     public static int seaSurfaceY = 62;
     public static int seaCatchUpMillis = 3;
 
@@ -50,6 +54,13 @@ public final class Config {
             1,
             100,
             "Cellular engine: fewest ticks between water steps. 1 is as fast as possible; vanilla water uses 5.");
+        waterNearPlayerChunks = configuration.getInt(
+            "nearPlayerChunks",
+            "water",
+            waterNearPlayerChunks,
+            0,
+            32,
+            "Cellular engine: water within this many chunks of a player moves first and takes its own steps, so it does not wait for water far away. Water farther out keeps at least a fifth of each tick's limits. 0 treats all water alike.");
         waterMaxChangesPerChunk = configuration.getInt(
             "maxChangesPerChunk",
             "water",
@@ -122,6 +133,27 @@ public final class Config {
             0,
             16,
             "How far up a river, in blocks from the nearest ocean or beach, its water follows the sea level. 0 leaves rivers alone. Chunks already checked keep their old reach.");
+        seaRunoffUnitsPerLevel = configuration.getInt(
+            "runoffUnitsPerLevel",
+            "sea",
+            seaRunoffUnitsPerLevel,
+            0,
+            1000000,
+            "Water running into the sea that raises it by one water level, counted in levels (8 to a block). Lower refills faster. 0 turns this off.");
+        seaRunoffSecondsPerLevel = configuration.getInt(
+            "runoffSecondsPerLevel",
+            "sea",
+            seaRunoffSecondsPerLevel,
+            1,
+            86400,
+            "Fewest seconds between rises from runoff, however much water arrives. Each rise updates every loaded ocean, so keep this high enough to stay smooth.");
+        seaRunoffMaxBlocks = configuration.getInt(
+            "runoffMaxBlocks",
+            "sea",
+            seaRunoffMaxBlocks,
+            0,
+            64,
+            "Highest runoff alone can raise the sea, in blocks above normal. 0 only refills a lowered sea. maxRiseBlocks still limits it.");
         seaSurfaceY = configuration.getInt(
             "surfaceY",
             "sea",

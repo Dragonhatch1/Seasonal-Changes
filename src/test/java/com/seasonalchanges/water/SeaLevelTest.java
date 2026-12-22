@@ -65,4 +65,11 @@ public class SeaLevelTest {
         assertEquals("1/8", SeaLevel.describe(1));
         assertEquals("-1 1/8", SeaLevel.describe(-9));
     }
+
+    @Test
+    public void bankedRunoffIsCappedBothWays() {
+        assertEquals(30, SeaLevel.bank(10, 20, 100));
+        assertEquals(100, SeaLevel.bank(90, 5000, 100));
+        assertEquals(-800, SeaLevel.bank(0, -5000, 100));
+    }
 }

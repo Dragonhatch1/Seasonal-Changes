@@ -140,6 +140,14 @@ public class CommandSeaLevel extends CommandBase {
         lowLand(sender, world, surface, normal);
         say(sender, SeaLevel.lakeReport(world));
         say(sender, SeaLevel.joinReport(world));
+        if (SeaLevel.level(world) < SeaLevel.runoffCeiling() && Config.seaRunoffUnitsPerLevel > 0) {
+            say(
+                sender,
+                "Runoff: " + SeaLevel.bankedRunoff(world)
+                    + " of "
+                    + Config.seaRunoffUnitsPerLevel
+                    + " towards the next 1/8 block.");
+        }
     }
 
     /**
