@@ -169,7 +169,7 @@ Expect some full meltwater blocks to freeze to ice in cold biomes. That is vanil
 | **Heat scan** | About 700 blocks per player | Light test first, every 40 ticks, stop at the first hit |
 | **Shelter ray** | Costly each tick | Every 10 ticks, cached. Stagger players by entity ID |
 | **Mob wind** | Large mob farms | Near players only, every 4 ticks |
-| **Particles** | Vanilla drops old ones past 4000 per layer, so ours could push out others | Cap at about 600 |
+| **Particles** | Vanilla drops old ones past 4000 per layer, so ours could push out others | Fills the 4000 cap, by choice |
 | **Packets** | Per-tick sync to everyone | Phase changes plus every 100 ticks |
 
 Also:
@@ -189,6 +189,7 @@ Add to `Config.java` in the existing style, with plain descriptions.
 | blizzard | buildSeconds / fadeSeconds | 45 / 60 |
 | blizzard | fogDistance | 16 |
 | blizzard | windStrength (multiplier, 0 = off) | 1.0 |
+| blizzard | snowflakes (client only, also in Mods > Config) | 4000 |
 | blizzard.snow | layerIntervalTicks | 3600 |
 | blizzard.snow | radiusChunks | 6 |
 | blizzard.snow | maxLayers / maxDriftLayers | 8 / 16 |

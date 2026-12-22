@@ -22,6 +22,7 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
     modid = SeasonalChanges.MODID,
     version = Tags.VERSION,
     name = "Seasonal Changes",
+    guiFactory = "com.seasonalchanges.client.ConfigGuiFactory",
     acceptedMinecraftVersions = "[1.7.10]")
 public class SeasonalChanges {
 

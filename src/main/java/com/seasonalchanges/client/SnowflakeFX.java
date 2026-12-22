@@ -8,6 +8,8 @@ import net.minecraft.world.World;
 public class SnowflakeFX extends EntityFX {
 
     static final int MAX_AGE = 30;
+    /** Ticks a flake lasts on average, in the open. */
+    static final float MEAN_LIFE = 23.5F;
 
     SnowflakeFX(World world, double x, double y, double z, double speedX, double speedY, double speedZ) {
         super(world, x, y, z);
@@ -16,7 +18,7 @@ public class SnowflakeFX extends EntityFX {
         motionZ = speedZ;
         noClip = true;
         particleMaxAge = MAX_AGE / 2 + rand.nextInt(MAX_AGE / 2 + 1);
-        particleScale = 0.6F + rand.nextFloat() * 0.7F;
+        particleScale = 0.8F + rand.nextFloat() * 0.9F;
         particleRed = particleGreen = particleBlue = 1;
         particleAlpha = 0.85F;
         // The smallest round puffs in the vanilla particle sheet.

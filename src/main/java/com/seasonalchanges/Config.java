@@ -3,6 +3,7 @@ package com.seasonalchanges;
 import java.io.File;
 
 import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.common.config.Property;
 
 public final class Config {
 
@@ -43,6 +44,9 @@ public final class Config {
     public static int blizzardMaxDriftLayers = 16;
     public static int blizzardSnowBudgetMillis = 2;
 
+    /** Client only: most of the mod's snowflakes in the air at once. 4000 is all vanilla allows. */
+    public static int blizzardSnowflakes = 4000;
+
     public static float blizzardWindStrength = 1;
     public static boolean blizzardColdEnabled = true;
     public static boolean blizzardColdDamage = true;
@@ -55,10 +59,12 @@ public final class Config {
     public static int blizzardMeltWaterPercent = 100;
     public static int blizzardMeltMaxWaitingCells = 2000;
 
+    private static Configuration configuration;
+
     private Config() {}
 
     public static void synchronizeConfiguration(File configFile) {
-        Configuration configuration = new Configuration(configFile);
+        configuration = new Configuration(configFile);
 
         waterBudgetMillis = configuration.getInt(
             "budgetMillis",
@@ -276,6 +282,8 @@ public final class Config {
             40,
             "Most milliseconds per tick spent laying snow. A tick has 50.");
 
+        blizzardSnowflakes = Math.max(0, Math.min(4000, snowflakesProperty().getInt()));
+
         blizzardWindStrength = configuration.getFloat(
             "windStrength",
             "blizzard",
@@ -338,6 +346,27 @@ public final class Config {
             1000000,
             "Melting pauses while more than this many water cells are waiting to move within blizzard.snow radiusChunks of a player.");
 
+        if (configuration.hasChanged()) {
+            configuration.save();
+        }
+    }
+
+    /** The snowflake setting itself, for the in-game settings screen. */
+    public static Property snowflakesProperty() {
+        Property property = configuration.get(
+            "blizzard",
+            "snowflakes",
+            4000,
+            "Most blizzard snowflakes in the air at once, in open sky with particles set to All. 0 turns them off. Set on each player's own computer.",
+            0,
+            4000);
+        property.setLanguageKey("seasonalchanges.config.snowflakes");
+        return property;
+    }
+
+    /** Takes up what the settings screen changed, and saves it. */
+    public static void applyClientSettings() {
+        blizzardSnowflakes = Math.max(0, Math.min(4000, snowflakesProperty().getInt()));
         if (configuration.hasChanged()) {
             configuration.save();
         }

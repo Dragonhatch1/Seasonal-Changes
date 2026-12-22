@@ -19,6 +19,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import org.lwjgl.opengl.GL11;
 
 import com.seasonalchanges.Config;
+import com.seasonalchanges.SeasonalChanges;
 import com.seasonalchanges.blizzard.Blizzard;
 import com.seasonalchanges.blizzard.BlizzardView;
 import com.seasonalchanges.blizzard.ColdMeter;
@@ -26,6 +27,7 @@ import com.seasonalchanges.blizzard.Shelter;
 import com.seasonalchanges.blizzard.Whiteout;
 import com.seasonalchanges.blizzard.WindPush;
 
+import cpw.mods.fml.client.event.ConfigChangedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.FMLNetworkEvent;
@@ -39,11 +41,9 @@ public class BlizzardClient {
     private static final int SHELTER_TICKS = 10;
     /** Most the shown strength changes in a tick, so doorways and biome edges do not pop: 2 seconds end to end. */
     private static final float EASE = 1 / 40F;
-    /** Snowflakes tried per tick in a full blizzard. With their lifetime this keeps about 600 alive at most. */
-    private static final int FLAKES_PER_TICK = 20;
     private static final int FLAKE_RADIUS = 12;
-    private static final double FLAKE_SPEED = 0.6;
-    private static final float VOLUME = 0.8F;
+    private static final double FLAKE_SPEED = 0.9;
+    private static final float VOLUME = 1F;
     private static final int SOUND_RETRY_TICKS = 20;
 
     private static final ResourceLocation VIGNETTE = new ResourceLocation("textures/misc/vignette.png");
@@ -66,6 +66,11 @@ public class BlizzardClient {
     private int ticks;
     private WindSound sound;
     private int soundWait;
+
+    @SubscribeEvent
+    public void onConfigChanged(ConfigChangedEvent.OnConfigChangedEvent event) {
+        if (SeasonalChanges.MODID.equals(event.modID)) Config.applyClientSettings();
+    }
 
     /** Forgets the storm on leaving, or the next world would open in it. */
     @SubscribeEvent
@@ -196,7 +201,7 @@ public class BlizzardClient {
     private void spawnSnow(Minecraft minecraft, EntityClientPlayerMP player) {
         int setting = minecraft.gameSettings.particleSetting;
         float share = setting == 0 ? 1 : setting == 1 ? 0.5F : 0;
-        int count = Math.round(storm * share * FLAKES_PER_TICK);
+        int count = Math.round(storm * share * Config.blizzardSnowflakes / SnowflakeFX.MEAN_LIFE);
         if (count <= 0) return;
 
         double windX = Math.cos(BlizzardView.windAngle) * FLAKE_SPEED;

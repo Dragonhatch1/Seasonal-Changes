@@ -20,13 +20,13 @@ public final class WindPush {
      * Speed added each tick to a player on the ground in the open, at full strength. Walking gains about 0.1 a tick, so
      * walking into the wind always works.
      */
-    public static final double GROUND = 0.012;
+    public static final double GROUND = 0.024;
     /** In the air there is far less to slow a push down, or to walk against it with. */
-    public static final double AIR = 0.004;
+    public static final double AIR = 0.008;
     public static final double SNEAKING = 0.35;
 
     private static final int MOB_TICKS = 4;
-    private static final double MOB_PUSH = 0.03;
+    private static final double MOB_PUSH = 0.06;
     private static final double PLAYER_RANGE = 32;
 
     private WindPush() {}
