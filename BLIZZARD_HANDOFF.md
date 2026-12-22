@@ -188,7 +188,7 @@ Add to `Config.java` in the existing style, with plain descriptions.
 | blizzard | minPeakSeconds / maxPeakSeconds | 300 / 600 |
 | blizzard | buildSeconds / fadeSeconds | 45 / 60 |
 | blizzard | fogDistance | 16 |
-| blizzard | windStrength (multiplier, 0 = off) | 1.0 |
+| blizzard | windStrength (multiplier, 0 = off) | 2.0 |
 | blizzard | snowflakes (client only, also in Mods > Config) | 4000 |
 | blizzard.snow | layerIntervalTicks | 3600 |
 | blizzard.snow | radiusChunks | 6 |

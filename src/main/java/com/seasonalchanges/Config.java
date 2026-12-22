@@ -47,7 +47,7 @@ public final class Config {
     /** Client only: most of the mod's snowflakes in the air at once. 4000 is all vanilla allows. */
     public static int blizzardSnowflakes = 4000;
 
-    public static float blizzardWindStrength = 1;
+    public static float blizzardWindStrength = 2;
     public static boolean blizzardColdEnabled = true;
     public static boolean blizzardColdDamage = true;
     public static int blizzardSecondsToFreeze = 90;
