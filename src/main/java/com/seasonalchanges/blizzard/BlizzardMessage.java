@@ -10,29 +10,29 @@ public class BlizzardMessage implements IMessage {
 
     private float intensity;
     private float windAngle;
-    private float windStrength;
+    private float windSpeed;
 
     /** For Forge, which fills it in from the packet. */
     public BlizzardMessage() {}
 
-    BlizzardMessage(float intensity, float windAngle, float windStrength) {
+    BlizzardMessage(float intensity, float windAngle, float windSpeed) {
         this.intensity = intensity;
         this.windAngle = windAngle;
-        this.windStrength = windStrength;
+        this.windSpeed = windSpeed;
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
         intensity = buf.readFloat();
         windAngle = buf.readFloat();
-        windStrength = buf.readFloat();
+        windSpeed = buf.readFloat();
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
         buf.writeFloat(intensity);
         buf.writeFloat(windAngle);
-        buf.writeFloat(windStrength);
+        buf.writeFloat(windSpeed);
     }
 
     public static class Handler implements IMessageHandler<BlizzardMessage, IMessage> {
@@ -42,7 +42,7 @@ public class BlizzardMessage implements IMessage {
         public IMessage onMessage(BlizzardMessage message, MessageContext context) {
             BlizzardView.intensity = message.intensity;
             BlizzardView.windAngle = message.windAngle;
-            BlizzardView.windStrength = message.windStrength;
+            BlizzardView.windSpeed = message.windSpeed;
             return null;
         }
     }

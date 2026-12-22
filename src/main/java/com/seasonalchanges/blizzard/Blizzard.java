@@ -32,6 +32,10 @@ public class Blizzard {
     private static final int SYNC_TICKS = 100;
     /** Most the wind turns in one tick, in radians. */
     private static final double WIND_TURN = 0.005;
+    static final float MIN_WIND_SPEED = 1;
+    static final float MAX_WIND_SPEED = 8;
+    static final int MIN_LAYER_TICKS = 100;
+    static final int MAX_LAYER_TICKS = 1000;
 
     private static SimpleNetworkWrapper network;
 
@@ -45,6 +49,15 @@ public class Blizzard {
             Config.blizzardFadeSeconds * TICKS_PER_SECOND);
         /** Direction the wind blows towards, in radians: 0 is east (+x), a quarter turn is south (+z). */
         double windAngle;
+        /** How hard this storm's wind pushes, rolled when it starts. */
+        float windSpeed = MIN_WIND_SPEED;
+        /** How often this storm lays snow, rolled when it starts. See {@link #layerTicks}. */
+        int rolledLayerTicks = MAX_LAYER_TICKS;
+
+        /** Ticks between snow layers on a column: the rolled time, unless the config overrides it. */
+        int layerTicks() {
+            return Config.blizzardOverrideLayerInterval ? Config.blizzardOverrideLayerIntervalTicks : rolledLayerTicks;
+        }
 
         public Data(String name) {
             super(name);
@@ -59,6 +72,11 @@ public class Blizzard {
                 tag.getInteger("ticksLeft"),
                 tag.getInteger("peakTicks"));
             windAngle = tag.getDouble("windAngle");
+            // A storm saved before speeds were rolled has none, and reads as the slowest.
+            windSpeed = Math.max(MIN_WIND_SPEED, Math.min(MAX_WIND_SPEED, tag.getFloat("windSpeed")));
+            // Likewise for snow, with the gentlest time.
+            int ticks = tag.getInteger("layerTicks");
+            rolledLayerTicks = ticks >= MIN_LAYER_TICKS && ticks <= MAX_LAYER_TICKS ? ticks : MAX_LAYER_TICKS;
         }
 
         @Override
@@ -70,6 +88,8 @@ public class Blizzard {
             tag.setInteger("ticksLeft", cycle.ticksLeft());
             tag.setInteger("peakTicks", cycle.peakTicks());
             tag.setDouble("windAngle", windAngle);
+            tag.setFloat("windSpeed", windSpeed);
+            tag.setInteger("layerTicks", rolledLayerTicks);
         }
     }
 
@@ -99,10 +119,19 @@ public class Blizzard {
         return data;
     }
 
-    /** Starts a storm that holds at full strength for this many seconds, or a random time from the config for 0. */
-    static void start(World world, int peakSeconds) {
+    /**
+     * Starts a storm that holds at full strength for this many seconds, or a random time from the config for 0. A wind
+     * speed or layer time of 0 rolls one for a new storm and leaves a storm under way as it is.
+     */
+    static void start(World world, int peakSeconds, float windSpeed, int layerTicks) {
         Data data = data(world);
-        if (!data.cycle.active()) data.windAngle = world.rand.nextDouble() * Math.PI * 2;
+        if (!data.cycle.active()) {
+            data.windAngle = world.rand.nextDouble() * Math.PI * 2;
+            data.windSpeed = MIN_WIND_SPEED + world.rand.nextFloat() * (MAX_WIND_SPEED - MIN_WIND_SPEED);
+            data.rolledLayerTicks = MIN_LAYER_TICKS + world.rand.nextInt(MAX_LAYER_TICKS - MIN_LAYER_TICKS + 1);
+        }
+        if (windSpeed > 0) data.windSpeed = windSpeed;
+        if (layerTicks > 0) data.rolledLayerTicks = layerTicks;
         int seconds = peakSeconds > 0 ? peakSeconds : randomPeakSeconds(world.rand);
         data.cycle.start(seconds * TICKS_PER_SECOND);
 
@@ -161,7 +190,7 @@ public class Blizzard {
             // As long as vanilla waits between storms.
             info.setThunderTime(world.rand.nextInt(168000) + 12000);
             if (!data.cycle.active()) {
-                start(world, 0);
+                start(world, 0, 0, 0);
                 return;
             }
         }
@@ -175,8 +204,8 @@ public class Blizzard {
         data.markDirty();
 
         if (data.cycle.phase() != before || world.getTotalWorldTime() % SYNC_TICKS == 0) sync(data);
-        SNOW.tick((WorldServer) world, data.cycle.intensity(), data.windAngle, Config.blizzardLayerIntervalTicks);
-        WindPush.pushMobs(world, data.cycle.intensity(), data.windAngle);
+        SNOW.tick((WorldServer) world, data.cycle.intensity(), data.windAngle, data.layerTicks());
+        WindPush.pushMobs(world, data.cycle.intensity(), data.windAngle, data.windSpeed);
     }
 
     @SubscribeEvent
@@ -201,15 +230,12 @@ public class Blizzard {
     private static void syncTo(EntityPlayer player) {
         if (!(player instanceof EntityPlayerMP)) return;
         BlizzardMessage message = player.dimension == 0 ? message(data(((EntityPlayerMP) player).worldObj))
-            : new BlizzardMessage(0, 0, Config.blizzardWindStrength);
+            : new BlizzardMessage(0, 0, 0);
         network.sendTo(message, (EntityPlayerMP) player);
     }
 
     /** Sends the strength due by the next sync, for the client to ease towards. */
     private static BlizzardMessage message(Data data) {
-        return new BlizzardMessage(
-            data.cycle.intensityIn(SYNC_TICKS),
-            (float) data.windAngle,
-            Config.blizzardWindStrength);
+        return new BlizzardMessage(data.cycle.intensityIn(SYNC_TICKS), (float) data.windAngle, data.windSpeed);
     }
 }

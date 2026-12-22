@@ -38,7 +38,9 @@ public final class Config {
 
     public static int blizzardFogDistance = 16;
 
-    public static int blizzardLayerIntervalTicks = 3600;
+    /** Uses the time below for every blizzard instead of a rolled one. */
+    public static boolean blizzardOverrideLayerInterval = false;
+    public static int blizzardOverrideLayerIntervalTicks = 3600;
     public static int blizzardSnowRadiusChunks = 6;
     public static int blizzardMaxLayers = 8;
     public static int blizzardMaxDriftLayers = 16;
@@ -47,7 +49,6 @@ public final class Config {
     /** Client only: most of the mod's snowflakes in the air at once. 4000 is all vanilla allows. */
     public static int blizzardSnowflakes = 4000;
 
-    public static float blizzardWindStrength = 2;
     public static boolean blizzardColdEnabled = true;
     public static boolean blizzardColdDamage = true;
     public static int blizzardSecondsToFreeze = 90;
@@ -246,13 +247,6 @@ public final class Config {
             256,
             "How far you can see in the open at the height of a blizzard, in blocks. Set on each player's own computer.");
 
-        blizzardLayerIntervalTicks = configuration.getInt(
-            "layerIntervalTicks",
-            "blizzard.snow",
-            blizzardLayerIntervalTicks,
-            1,
-            1728000,
-            "Ticks of full blizzard between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second. Lower is faster and redraws chunks more often.");
         blizzardSnowRadiusChunks = configuration.getInt(
             "radiusChunks",
             "blizzard.snow",
@@ -283,14 +277,8 @@ public final class Config {
             "Most milliseconds per tick spent laying snow. A tick has 50.");
 
         blizzardSnowflakes = Math.max(0, Math.min(4000, snowflakesProperty().getInt()));
+        readLayerOverride();
 
-        blizzardWindStrength = configuration.getFloat(
-            "windStrength",
-            "blizzard",
-            blizzardWindStrength,
-            0,
-            2,
-            "How hard the wind pushes players and mobs. 0 turns the push off. On a server, its setting applies to everyone.");
         blizzardColdEnabled = configuration
             .getBoolean("enabled", "blizzard.cold", blizzardColdEnabled, "Whether players grow cold in a blizzard.");
         blizzardColdDamage = configuration.getBoolean(
@@ -364,9 +352,37 @@ public final class Config {
         return property;
     }
 
+    public static Property layerOverrideProperty() {
+        Property property = configuration.get(
+            "blizzard.snow",
+            "overrideLayerInterval",
+            false,
+            "Use overrideLayerIntervalTicks for every blizzard instead of a random 100 to 1000. For slower computers. On a server, its setting applies.");
+        property.setLanguageKey("seasonalchanges.config.overrideLayerInterval");
+        return property;
+    }
+
+    public static Property layerOverrideTicksProperty() {
+        Property property = configuration.get(
+            "blizzard.snow",
+            "overrideLayerIntervalTicks",
+            3600,
+            "Ticks of full blizzard between snow layers while the override is on. 20 ticks = 1 second. Higher is slower and easier on the computer.",
+            100,
+            12000);
+        property.setLanguageKey("seasonalchanges.config.overrideLayerIntervalTicks");
+        return property;
+    }
+
+    private static void readLayerOverride() {
+        blizzardOverrideLayerInterval = layerOverrideProperty().getBoolean();
+        blizzardOverrideLayerIntervalTicks = Math.max(100, Math.min(12000, layerOverrideTicksProperty().getInt()));
+    }
+
     /** Takes up what the settings screen changed, and saves it. */
     public static void applyClientSettings() {
         blizzardSnowflakes = Math.max(0, Math.min(4000, snowflakesProperty().getInt()));
+        readLayerOverride();
         if (configuration.hasChanged()) {
             configuration.save();
         }

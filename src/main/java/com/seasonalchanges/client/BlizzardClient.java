@@ -140,7 +140,7 @@ public class BlizzardClient {
         if (!cold || player.capabilities.isFlying || player.isRiding() || player.isInWater()) return;
 
         double push = storm * ColdMeter.exposure(shelter, skyLight)
-            * BlizzardView.windStrength
+            * BlizzardView.windSpeed
             * (player.onGround ? WindPush.GROUND : WindPush.AIR);
         if (player.isSneaking()) push *= WindPush.SNEAKING;
         player.motionX += Math.cos(BlizzardView.windAngle) * push;

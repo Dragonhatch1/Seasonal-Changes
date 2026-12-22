@@ -61,14 +61,14 @@ New package `com.seasonalchanges.blizzard`. Names are suggestions.
 ## 4. Storm state
 
 - Phases: `IDLE -> BUILDING -> PEAK -> FADING -> IDLE`. Intensity ramps 0 to 1, holds at 1, then ramps to 0.
-- Save phase, ticks left, wind angle, and whether it was raining last tick. The last one stops a reload from rolling again.
+- Save phase, ticks left, wind angle, wind speed, and whether it was raining last tick. The last one stops a reload from rolling again.
 - **Start:** when `worldInfo.isRaining()` goes from false to true, roll `chancePercent`. Read the `WorldInfo` flag, not `world.isRaining()`, which lags because it waits for rain strength to pass 0.2.
 - **Keep it snowing:** at the start call `setRaining(true)`, and raise `setRainTime` to at least the time left in the storm. Vanilla then syncs the rain itself.
 - **End early:** if the `WorldInfo` rain flag turns off (sleep, `/weather clear`, `/toggledownfall`), go straight to `FADING`. Never turn rain back on.
-- **Wind:** pick one angle per storm and drift it slowly. Send it with the intensity.
-- **Sync:** one small packet (target intensity, wind angle) on phase changes, every 100 ticks during a storm, and on login, respawn and dimension change. Send 0 outside the overworld. The client eases towards the target each tick. Never send every tick.
+- **Wind:** pick one angle per storm and drift it slowly. Roll one speed per storm, from 1 to 8, which scales the push. Send both with the intensity. Also roll the snow layer interval per storm, 100 to 1000 ticks.
+- **Sync:** one small packet (target intensity, wind angle, wind speed) on phase changes, every 100 ticks during a storm, and on login, respawn and dimension change. Send 0 outside the overworld. The client eases towards the target each tick. Never send every tick.
 - Reset the client values on disconnect, or the next world opens in a whiteout.
-- **Command:** `/blizzard start [seconds] | stop | status`, permission level 2. `status` shows phase, intensity, time left, wind, columns changed per tick, and milliseconds per tick.
+- **Command:** `/blizzard start [seconds] [speed] [layer ticks] | stop | status`, permission level 2. `status` shows phase, intensity, time left, wind, columns changed per tick, and milliseconds per tick.
 
 ## 5. Water changes (do this before snow)
 
@@ -188,9 +188,9 @@ Add to `Config.java` in the existing style, with plain descriptions.
 | blizzard | minPeakSeconds / maxPeakSeconds | 300 / 600 |
 | blizzard | buildSeconds / fadeSeconds | 45 / 60 |
 | blizzard | fogDistance | 16 |
-| blizzard | windStrength (multiplier, 0 = off) | 2.0 |
 | blizzard | snowflakes (client only, also in Mods > Config) | 4000 |
-| blizzard.snow | layerIntervalTicks | 3600 |
+| blizzard.snow | overrideLayerInterval (also in Mods > Config) | false |
+| blizzard.snow | overrideLayerIntervalTicks (used only with the override) | 3600 |
 | blizzard.snow | radiusChunks | 6 |
 | blizzard.snow | maxLayers / maxDriftLayers | 8 / 16 |
 | blizzard.snow | budgetMillis | 2 |

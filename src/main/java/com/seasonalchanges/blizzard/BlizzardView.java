@@ -12,8 +12,8 @@ public final class BlizzardView {
     /** Direction the wind blows towards, in radians: 0 is east (+x), a quarter turn is south (+z). */
     public static volatile float windAngle;
 
-    /** The server's setting for how hard the wind pushes, so that players cannot turn it off for themselves. */
-    public static volatile float windStrength;
+    /** How hard this storm's wind pushes, as rolled by the server. */
+    public static volatile float windSpeed;
 
     /** How cold this player is, from 0 to 100. */
     public static volatile float cold;
@@ -23,7 +23,7 @@ public final class BlizzardView {
     public static void reset() {
         intensity = 0;
         windAngle = 0;
-        windStrength = 0;
+        windSpeed = 0;
         cold = 0;
     }
 }

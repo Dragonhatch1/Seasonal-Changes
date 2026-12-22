@@ -8,8 +8,6 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 
-import com.seasonalchanges.Config;
-
 /**
  * The shove of the wind. Mobs are pushed here, on the server; players move on their own computer, so the client pushes
  * them.
@@ -31,8 +29,8 @@ public final class WindPush {
 
     private WindPush() {}
 
-    static void pushMobs(World world, float intensity, double windAngle) {
-        double push = MOB_PUSH * intensity * Config.blizzardWindStrength;
+    static void pushMobs(World world, float intensity, double windAngle, float windSpeed) {
+        double push = MOB_PUSH * intensity * windSpeed;
         if (push <= 0 || world.playerEntities.isEmpty()) return;
 
         List<?> entities = world.loadedEntityList;
