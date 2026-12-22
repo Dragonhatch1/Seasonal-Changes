@@ -64,19 +64,21 @@ public final class SnowDepth {
     /**
      * How many layers to add to a column picked for snow: 2, 1, 0, or -1 where the wind takes one away.
      *
-     * @param depth       layers already there
-     * @param shallowest  layers on the shallowest of the four neighbouring columns
-     * @param againstWall whether higher ground is right beside it along the wind, which lets a drift stand steeply
-     * @param roll        a random number from 0 up to 1, used on exposed ground
+     * @param depth      layers already there
+     * @param shallowest layers on the shallowest of the four neighbouring columns
+     * @param wallLayers how high the ground right beside it along the wind rises above it, in layers, or 0. A drift may
+     *                   stand steeply up to this height
+     * @param roll       a random number from 0 up to 1, used on exposed ground
      */
-    public static int change(Kind kind, int depth, int shallowest, boolean againstWall, int maxLayers,
-        int maxDriftLayers, float roll) {
+    public static int change(Kind kind, int depth, int shallowest, int wallLayers, int maxLayers, int maxDriftLayers,
+        float roll) {
         int add = kind == Kind.DRIFT ? 2 : 1;
         if (kind == Kind.EXPOSED) {
             if (roll >= SCOUR_ADD) return roll < SCOUR_ADD + SCOUR_REMOVE && depth > 1 ? -1 : 0;
         }
-        int room = limit(kind, maxLayers, maxDriftLayers) - depth;
-        if (!(kind == Kind.DRIFT && againstWall)) room = Math.min(room, shallowest + MAX_STEP - depth);
+        int steep = shallowest + MAX_STEP;
+        if (kind == Kind.DRIFT) steep = Math.max(steep, wallLayers);
+        int room = Math.min(limit(kind, maxLayers, maxDriftLayers), steep) - depth;
         return Math.max(0, Math.min(add, room));
     }
 }

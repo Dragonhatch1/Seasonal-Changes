@@ -155,13 +155,13 @@ class SnowFall {
         double windZ = Math.sin(windAngle);
         int upwind = 0;
         int downwind = 0;
-        boolean againstWall = false;
+        int wall = ground;
         for (int step = 1; step <= LOOK; step++) {
             int dx = (int) Math.round(windX * step);
             int dz = (int) Math.round(windZ * step);
             int up = world.getPrecipitationHeight(x - dx, z - dz);
             int down = world.getPrecipitationHeight(x + dx, z + dz);
-            if (step == 1) againstWall = up > ground || down > ground;
+            if (step == 1) wall = Math.max(ground, Math.max(up, down));
             upwind = Math.max(upwind, up);
             downwind = Math.max(downwind, down);
         }
@@ -176,7 +176,7 @@ class SnowFall {
             kind,
             depth,
             shallowest,
-            againstWall,
+            (wall - ground) * LAYERS,
             Config.blizzardMaxLayers,
             Config.blizzardMaxDriftLayers,
             world.rand.nextFloat());

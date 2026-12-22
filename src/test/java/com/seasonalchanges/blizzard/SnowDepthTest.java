@@ -10,8 +10,8 @@ import com.seasonalchanges.blizzard.SnowDepth.Kind;
 
 public class SnowDepthTest {
 
-    private static int change(Kind kind, int depth, int shallowest, boolean againstWall, float roll) {
-        return SnowDepth.change(kind, depth, shallowest, againstWall, 8, 16, roll);
+    private static int change(Kind kind, int depth, int shallowest, int wallLayers, float roll) {
+        return SnowDepth.change(kind, depth, shallowest, wallLayers, 8, 16, roll);
     }
 
     @Test
@@ -26,39 +26,48 @@ public class SnowDepthTest {
 
     @Test
     public void openGroundGainsOneLayerUpToTheLimit() {
-        assertEquals(1, change(Kind.OPEN, 0, 0, false, 0));
-        assertEquals(1, change(Kind.OPEN, 7, 7, false, 0));
-        assertEquals(0, change(Kind.OPEN, 8, 8, false, 0));
-        assertEquals(0, change(Kind.OPEN, 12, 12, false, 0));
+        assertEquals(1, change(Kind.OPEN, 0, 0, 0, 0));
+        assertEquals(1, change(Kind.OPEN, 7, 7, 0, 0));
+        assertEquals(0, change(Kind.OPEN, 8, 8, 0, 0));
+        assertEquals(0, change(Kind.OPEN, 12, 12, 0, 0));
     }
 
     @Test
     public void driftsGrowTwiceAsFastAndDeeper() {
-        assertEquals(2, change(Kind.DRIFT, 8, 8, false, 0));
-        assertEquals(1, change(Kind.DRIFT, 15, 15, false, 0));
-        assertEquals(0, change(Kind.DRIFT, 16, 16, false, 0));
+        assertEquals(2, change(Kind.DRIFT, 8, 8, 0, 0));
+        assertEquals(1, change(Kind.DRIFT, 15, 15, 0, 0));
+        assertEquals(0, change(Kind.DRIFT, 16, 16, 0, 0));
     }
 
     @Test
     public void onlyADriftAgainstAWallStandsSteeply() {
-        assertEquals(0, change(Kind.OPEN, 4, 1, false, 0));
-        assertEquals(1, change(Kind.DRIFT, 3, 1, false, 0));
-        assertEquals(2, change(Kind.DRIFT, 9, 0, true, 0));
+        assertEquals(0, change(Kind.OPEN, 4, 1, 0, 0));
+        assertEquals(1, change(Kind.DRIFT, 3, 1, 0, 0));
+        assertEquals(2, change(Kind.DRIFT, 9, 0, 16, 0));
+    }
+
+    @Test
+    public void aDriftStandsSteeplyOnlyAsHighAsItsWall() {
+        assertEquals(2, change(Kind.DRIFT, 6, 0, 8, 0));
+        assertEquals(1, change(Kind.DRIFT, 7, 0, 8, 0));
+        assertEquals(0, change(Kind.DRIFT, 8, 0, 8, 0));
+        // Once its neighbours fill in, it may rise above the wall by the usual step.
+        assertEquals(2, change(Kind.DRIFT, 8, 8, 8, 0));
     }
 
     @Test
     public void exposedGroundIsScouredButNeverBare() {
-        assertEquals(1, change(Kind.EXPOSED, 1, 1, false, 0.1F));
-        assertEquals(0, change(Kind.EXPOSED, 4, 4, false, 0.1F));
-        assertEquals(-1, change(Kind.EXPOSED, 3, 3, false, 0.3F));
-        assertEquals(0, change(Kind.EXPOSED, 1, 1, false, 0.3F));
-        assertEquals(0, change(Kind.EXPOSED, 3, 3, false, 0.9F));
+        assertEquals(1, change(Kind.EXPOSED, 1, 1, 0, 0.1F));
+        assertEquals(0, change(Kind.EXPOSED, 4, 4, 0, 0.1F));
+        assertEquals(-1, change(Kind.EXPOSED, 3, 3, 0, 0.3F));
+        assertEquals(0, change(Kind.EXPOSED, 1, 1, 0, 0.3F));
+        assertEquals(0, change(Kind.EXPOSED, 3, 3, 0, 0.9F));
     }
 
     @Test
     public void leavesHoldOneLayer() {
-        assertEquals(1, change(Kind.LEAVES, 0, 0, false, 0));
-        assertEquals(0, change(Kind.LEAVES, 1, 0, false, 0));
+        assertEquals(1, change(Kind.LEAVES, 0, 0, 0, 0));
+        assertEquals(0, change(Kind.LEAVES, 1, 0, 0, 0));
     }
 
     @Test

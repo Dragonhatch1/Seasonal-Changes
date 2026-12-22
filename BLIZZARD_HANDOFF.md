@@ -104,7 +104,7 @@ For each column:
 | Higher than both sides (exposed) | 1 on a quarter of picks, and sometimes loses a layer, never below 1 | half of `maxLayers` |
 | On leaves | 1 | 1 |
 
-A column may be at most 3 layers deeper than its lowest neighbour, unless it is a drift against a wall. This stops spikes.
+A column may be at most 3 layers deeper than its lowest neighbour, unless it is a drift against a wall, which may stand as high as the ground right beside it. This stops spikes.
 
 ## 7. Melt into water
 

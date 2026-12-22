@@ -259,15 +259,15 @@ public final class Config {
             "blizzard.snow",
             blizzardMaxLayers,
             1,
-            64,
-            "Most snow layers on open ground. 8 layers are one block.");
+            160,
+            "Most snow layers on open ground. 8 layers are one block, so 160 is 20 blocks.");
         blizzardMaxDriftLayers = configuration.getInt(
             "maxDriftLayers",
             "blizzard.snow",
             blizzardMaxDriftLayers,
             1,
-            64,
-            "Most snow layers where a drift piles against or behind something.");
+            160,
+            "Most snow layers where a drift piles against or behind something. 160 is 20 blocks.");
         blizzardSnowBudgetMillis = configuration.getInt(
             "budgetMillis",
             "blizzard.snow",
