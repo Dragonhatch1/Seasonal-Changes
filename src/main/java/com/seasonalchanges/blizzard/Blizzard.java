@@ -11,6 +11,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.storage.WorldInfo;
 
 import com.seasonalchanges.Config;
+import com.seasonalchanges.Season;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -21,9 +22,8 @@ import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import cpw.mods.fml.relauncher.Side;
 
 /**
- * One blizzard for the whole overworld. It may start when rain or snow begins, keeps the weather on while it lasts,
- * ends
- * early if the weather is cleared, and tells clients how strong it is.
+ * One blizzard for the whole overworld. In winter it takes the place of every thunderstorm, keeps the weather on while
+ * it lasts, ends early if the weather is cleared, and tells clients how strong it is.
  */
 public class Blizzard {
 
@@ -45,8 +45,6 @@ public class Blizzard {
             Config.blizzardFadeSeconds * TICKS_PER_SECOND);
         /** Direction the wind blows towards, in radians: 0 is east (+x), a quarter turn is south (+z). */
         double windAngle;
-        /** Whether the weather was on last tick, so that only its start can bring a blizzard. */
-        boolean wasRaining;
 
         public Data(String name) {
             super(name);
@@ -61,7 +59,6 @@ public class Blizzard {
                 tag.getInteger("ticksLeft"),
                 tag.getInteger("peakTicks"));
             windAngle = tag.getDouble("windAngle");
-            wasRaining = tag.getBoolean("wasRaining");
         }
 
         @Override
@@ -73,7 +70,6 @@ public class Blizzard {
             tag.setInteger("ticksLeft", cycle.ticksLeft());
             tag.setInteger("peakTicks", cycle.peakTicks());
             tag.setDouble("windAngle", windAngle);
-            tag.setBoolean("wasRaining", wasRaining);
         }
     }
 
@@ -98,9 +94,6 @@ public class Blizzard {
         Data data = (Data) world.perWorldStorage.loadData(Data.class, DATA_NAME);
         if (data == null) {
             data = new Data(DATA_NAME);
-            // Weather already on when the mod is added does not count as starting.
-            data.wasRaining = world.getWorldInfo()
-                .isRaining();
             world.perWorldStorage.setData(DATA_NAME, data);
         }
         return data;
@@ -117,7 +110,6 @@ public class Blizzard {
         WorldInfo info = world.getWorldInfo();
         info.setRaining(true);
         info.setRainTime(Math.max(info.getRainTime(), data.cycle.totalTicksLeft()));
-        data.wasRaining = true;
         data.markDirty();
         sync(data);
     }
@@ -151,7 +143,7 @@ public class Blizzard {
 
         World world = event.world;
         Data data = data(world);
-        if (!Config.blizzardEnabled) {
+        if (!Config.blizzardEnabled || !Season.isWinter()) {
             if (data.cycle.active()) {
                 data.cycle.clear();
                 data.markDirty();
@@ -161,18 +153,19 @@ public class Blizzard {
         }
 
         // The flag in WorldInfo, since World.isRaining() lags until the rain has faded in.
-        boolean raining = world.getWorldInfo()
-            .isRaining();
-        boolean began = raining && !data.wasRaining;
-        if (raining != data.wasRaining) {
-            data.wasRaining = raining;
-            data.markDirty();
+        WorldInfo info = world.getWorldInfo();
+        boolean raining = info.isRaining();
+        // A winter thunderstorm comes as a blizzard instead. Taking the thunder away at once stops any lightning.
+        if (raining && info.isThundering()) {
+            info.setThundering(false);
+            // As long as vanilla waits between storms.
+            info.setThunderTime(world.rand.nextInt(168000) + 12000);
+            if (!data.cycle.active()) {
+                start(world, 0);
+                return;
+            }
         }
-
-        if (!data.cycle.active()) {
-            if (began && world.rand.nextInt(100) < Config.blizzardChancePercent) start(world, 0);
-            return;
-        }
+        if (!data.cycle.active()) return;
 
         BlizzardCycle.Phase before = data.cycle.phase();
         // Sleeping or a command cleared the weather. Fade out rather than turning it back on.

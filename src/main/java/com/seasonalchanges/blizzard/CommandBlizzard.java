@@ -11,6 +11,7 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 
 import com.seasonalchanges.Config;
+import com.seasonalchanges.Season;
 
 /**
  * Starts, stops and shows the blizzard:
@@ -55,6 +56,10 @@ public class CommandBlizzard extends CommandBase {
         if (args.length >= 1 && args.length <= 2 && args[0].equals("start")) {
             if (!Config.blizzardEnabled) {
                 say(sender, "Blizzards are turned off (blizzard.enabled).");
+                return;
+            }
+            if (!Season.isWinter()) {
+                say(sender, "Blizzards only happen in winter (season.winter is off).");
                 return;
             }
             int seconds = args.length == 2 ? parseIntBounded(sender, args[1], 1, 86400) : 0;

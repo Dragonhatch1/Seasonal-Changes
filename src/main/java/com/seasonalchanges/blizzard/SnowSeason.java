@@ -3,13 +3,14 @@ package com.seasonalchanges.blizzard;
 import net.minecraft.world.WorldServer;
 
 import com.seasonalchanges.Config;
+import com.seasonalchanges.Season;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
  * What the snow does between blizzards. In winter it keeps, and ordinary snowfall slowly adds to it; the rest of the
- * year deep snow melts in clear daytime weather. Winter is a config setting until there is a season clock.
+ * year deep snow melts in clear daytime weather.
  */
 public class SnowSeason {
 
@@ -28,7 +29,7 @@ public class SnowSeason {
 
         boolean raining = world.getWorldInfo()
             .isRaining();
-        if (Config.seasonWinter) {
+        if (Season.isWinter()) {
             if (raining) Blizzard.SNOW.tick(world, 1, data.windAngle, Config.seasonWinterLayerIntervalTicks);
         } else if (SnowDepth.mayMelt(Config.blizzardMeltEnabled, raining, world.isDaytime())) {
             melt.tick(world);

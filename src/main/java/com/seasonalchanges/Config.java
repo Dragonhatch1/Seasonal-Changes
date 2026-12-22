@@ -30,7 +30,6 @@ public final class Config {
     public static int seaCatchUpMillis = 3;
 
     public static boolean blizzardEnabled = true;
-    public static int blizzardChancePercent = 25;
     public static int blizzardMinPeakSeconds = 300;
     public static int blizzardMaxPeakSeconds = 600;
     public static int blizzardBuildSeconds = 45;
@@ -209,13 +208,6 @@ public final class Config {
 
         blizzardEnabled = configuration
             .getBoolean("enabled", "blizzard", blizzardEnabled, "Whether blizzards happen in the overworld.");
-        blizzardChancePercent = configuration.getInt(
-            "chancePercent",
-            "blizzard",
-            blizzardChancePercent,
-            0,
-            100,
-            "Chance, in percent, that a blizzard starts each time snow or rain begins.");
         blizzardMinPeakSeconds = configuration.getInt(
             "minPeakSeconds",
             "blizzard",
@@ -310,7 +302,7 @@ public final class Config {
             "winter",
             "season",
             seasonWinter,
-            "Whether it is winter. In winter snow does not melt, and ordinary snowfall slowly piles up. Otherwise deep snow melts into water in clear daytime weather.");
+            "PLACEHOLDER until the mod has seasons: whether it is winter. In winter thunderstorms come as blizzards, snow does not melt, and ordinary snowfall slowly piles up. Otherwise there are no blizzards, and deep snow melts into water in clear daytime weather.");
         seasonWinterLayerIntervalTicks = configuration.getInt(
             "winterLayerIntervalTicks",
             "season",
