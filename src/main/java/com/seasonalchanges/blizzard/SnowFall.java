@@ -75,15 +75,16 @@ class SnowFall {
             worst / 1e6);
     }
 
-    /** Queues the columns due this tick in the chunks near players. */
+    /** Queues the columns due this tick in the chunks near players, or in every loaded chunk if the radius is 0. */
     static void queueNearPlayers(WorldServer world, SnowPicks picks, int interval) {
         long time = world.getTotalWorldTime();
         picks.begin(time);
-        int[] players = RainHandler.playerChunks(world);
+        int radius = Config.blizzardSnowRadiusChunks;
+        int[] players = radius > 0 ? RainHandler.playerChunks(world) : null;
         int near = 0;
         for (Object loaded : world.theChunkProviderServer.loadedChunks) {
             Chunk chunk = (Chunk) loaded;
-            if (!RainHandler.nearPlayer(players, chunk, Config.blizzardSnowRadiusChunks)) continue;
+            if (players != null && !RainHandler.nearPlayer(players, chunk, radius)) continue;
             near++;
             picks.add(chunk.xPosition, chunk.zPosition, time, interval);
         }

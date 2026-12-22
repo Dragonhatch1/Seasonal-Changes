@@ -251,9 +251,9 @@ public final class Config {
             "radiusChunks",
             "blizzard.snow",
             blizzardSnowRadiusChunks,
-            1,
+            0,
             32,
-            "Snow builds up within this many chunks of a player. The cost grows with the square of this.");
+            "Snow builds up and melts within this many chunks of a player. The cost grows with the square of this. 0 covers every loaded chunk.");
         blizzardMaxLayers = configuration.getInt(
             "maxLayers",
             "blizzard.snow",
@@ -332,7 +332,7 @@ public final class Config {
             blizzardMeltMaxWaitingCells,
             0,
             1000000,
-            "Melting pauses while more than this many water cells are waiting to move within blizzard.snow radiusChunks of a player.");
+            "Melting pauses while more than this many water cells are waiting to move within blizzard.snow radiusChunks of a player, or anywhere loaded if that is 0.");
 
         if (configuration.hasChanged()) {
             configuration.save();

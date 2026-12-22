@@ -191,7 +191,7 @@ Add to `Config.java` in the existing style, with plain descriptions.
 | blizzard | snowflakes (client only, also in Mods > Config) | 4000 |
 | blizzard.snow | overrideLayerInterval (also in Mods > Config) | false |
 | blizzard.snow | overrideLayerIntervalTicks (used only with the override) | 3600 |
-| blizzard.snow | radiusChunks | 6 |
+| blizzard.snow | radiusChunks (0 = every loaded chunk) | 6 |
 | blizzard.snow | maxLayers / maxDriftLayers | 8 / 16 |
 | blizzard.snow | budgetMillis | 2 |
 | blizzard.melt | enabled | true |

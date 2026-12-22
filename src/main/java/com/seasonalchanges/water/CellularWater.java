@@ -138,9 +138,14 @@ public class CellularWater {
         simulation(world).cells.add(x, y, z);
     }
 
-    /** Cells queued within this many chunks of a player, for work there that should wait while the water is busy. */
+    /**
+     * Cells queued within this many chunks of a player, or everywhere if 0, for work there that should wait while the
+     * water is busy.
+     */
     public static int waitingNearPlayers(World world, int radius) {
-        return world.isRemote ? 0 : simulation(world).cells.size(nearPlayers(world, radius));
+        if (world.isRemote) return 0;
+        ActiveCells cells = simulation(world).cells;
+        return radius > 0 ? cells.size(nearPlayers(world, radius)) : cells.size();
     }
 
     static String stats(World world) {
