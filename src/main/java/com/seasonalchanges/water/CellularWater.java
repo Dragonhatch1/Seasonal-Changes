@@ -138,9 +138,9 @@ public class CellularWater {
         simulation(world).cells.add(x, y, z);
     }
 
-    /** Cells queued to be looked at, for work that should wait while the water is busy. */
-    public static int waiting(World world) {
-        return world.isRemote ? 0 : simulation(world).cells.size();
+    /** Cells queued within this many chunks of a player, for work there that should wait while the water is busy. */
+    public static int waitingNearPlayers(World world, int radius) {
+        return world.isRemote ? 0 : simulation(world).cells.size(nearPlayers(world, radius));
     }
 
     static String stats(World world) {
@@ -158,9 +158,8 @@ public class CellularWater {
         }
     }
 
-    /** Chunks within the configured distance of any player. None when that distance is 0. */
-    private static ActiveCells.Nearness nearPlayers(World world) {
-        final int reach = Config.waterNearPlayerChunks;
+    /** Chunks within this many chunks of any player. None when that distance is 0. */
+    private static ActiveCells.Nearness nearPlayers(World world, final int reach) {
         final int[] players = new int[world.playerEntities.size() * 2];
         for (int i = 0; i < players.length; i += 2) {
             EntityPlayer player = (EntityPlayer) world.playerEntities.get(i / 2);
@@ -278,7 +277,7 @@ public class CellularWater {
         VanillaWaterGrid grid = new VanillaWaterGrid(world);
 
         cells.resumeDeferred();
-        cells.assign(nearPlayers(world));
+        cells.assign(nearPlayers(world, Config.waterNearPlayerChunks));
         simulation.ticksSinceNearStep++;
         simulation.ticksSinceFarStep++;
         if (cells.passDone(true) && simulation.ticksSinceNearStep >= Config.waterTicksPerStep

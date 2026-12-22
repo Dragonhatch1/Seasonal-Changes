@@ -86,4 +86,56 @@ public class SnowDepthTest {
         assertFalse(SnowDepth.mayMelt(true, false, false));
         assertFalse(SnowDepth.mayMelt(false, false, true));
     }
+
+    /** A column from the bottom up: a digit for layers of snow, w for meltwater or ice, # for anything else. */
+    private static int meltingCell(final String cells, int ground) {
+        return SnowDepth.meltingCell(new SnowDepth.Column() {
+
+            private char at(int y) {
+                return y >= 0 && y < cells.length() ? cells.charAt(y) : ' ';
+            }
+
+            @Override
+            public int layers(int y) {
+                return Character.isDigit(at(y)) ? at(y) - '0' : 0;
+            }
+
+            @Override
+            public boolean meltwater(int y) {
+                return at(y) == 'w';
+            }
+        }, ground);
+    }
+
+    @Test
+    public void meltsTheTopmostSnow() {
+        assertEquals(1, meltingCell("#5", 1));
+        assertEquals(2, meltingCell("#83", 1));
+        assertEquals(2, meltingCell("#81", 1));
+        assertEquals(2, meltingCell("#88", 1));
+    }
+
+    @Test
+    public void meltsSnowUnderItsOwnWater() {
+        assertEquals(2, meltingCell("#88w", 4));
+        assertEquals(1, meltingCell("#8www", 5));
+        assertEquals(2, meltingCell("#81w", 4));
+    }
+
+    @Test
+    public void leavesSingleLayersAndBareGround() {
+        assertEquals(-1, meltingCell("#1", 1));
+        assertEquals(-1, meltingCell("#", 1));
+        assertEquals(-1, meltingCell("#ww", 3));
+        assertEquals(-1, meltingCell("#1w", 3));
+        assertEquals(-1, meltingCell("ww", 2));
+    }
+
+    @Test
+    public void onlyDeepSnowStopsTheWind() {
+        assertFalse(SnowDepth.stopsWind(0));
+        assertFalse(SnowDepth.stopsWind(4));
+        assertTrue(SnowDepth.stopsWind(5));
+        assertTrue(SnowDepth.stopsWind(8));
+    }
 }

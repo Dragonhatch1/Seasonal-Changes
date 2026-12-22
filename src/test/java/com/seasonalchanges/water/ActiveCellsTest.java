@@ -211,4 +211,14 @@ public class ActiveCellsTest {
         assertEquals(1, position[0]);
         assertFalse(cells.poll(true, position));
     }
+
+    @Test
+    public void countsOnlyTheChunksAskedAbout() {
+        ActiveCells cells = new ActiveCells();
+        cells.add(0, 60, 0);
+        cells.add(5000, 60, 5000);
+        cells.add(5001, 60, 5000);
+        assertEquals(3, cells.size());
+        assertEquals(1, cells.size(nearOrigin));
+    }
 }

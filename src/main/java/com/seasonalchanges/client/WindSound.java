@@ -21,6 +21,10 @@ public class WindSound extends MovingSound {
         follow();
     }
 
+    boolean follows(Entity entity) {
+        return listener == entity;
+    }
+
     void setVolume(float newVolume) {
         volume = newVolume;
     }

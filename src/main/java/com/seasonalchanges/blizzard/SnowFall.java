@@ -1,7 +1,5 @@
 package com.seasonalchanges.blizzard;
 
-import java.util.List;
-
 import net.minecraft.block.Block;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.init.Blocks;
@@ -36,8 +34,7 @@ class SnowFall {
     private final int[] changedByTick = new int[STAT_TICKS];
     private final long[] nanosByTick = new long[STAT_TICKS];
     private int statTick;
-    /** Where the last tick ran out of time, so the next one starts there. */
-    private int resume;
+    private final SnowPicks picks = new SnowPicks();
 
     private VanillaWaterGrid grid;
 
@@ -46,22 +43,11 @@ class SnowFall {
         long budget = Config.blizzardSnowBudgetMillis * 1000000L;
         int changed = 0;
 
-        List<?> chunks = world.theChunkProviderServer.loadedChunks;
-        int count = chunks.size();
-        if (intensity > 0 && count > 0 && !world.playerEntities.isEmpty()) {
+        queueNearPlayers(world, picks, interval);
+        if (intensity > 0 && !picks.isEmpty()) {
             grid = new VanillaWaterGrid(world);
-            int[] players = RainHandler.playerChunks(world);
-            int first = resume % count;
-            resume = 0;
-            for (int i = 0; i < count; i++) {
-                int index = (first + i) % count;
-                Chunk chunk = (Chunk) chunks.get(index);
-                if (!RainHandler.nearPlayer(players, chunk, Config.blizzardSnowRadiusChunks)) continue;
-                if (System.nanoTime() - started >= budget) {
-                    resume = index;
-                    break;
-                }
-                changed += snowOnChunk(world, chunk, intensity, windAngle, interval);
+            while (!picks.isEmpty() && System.nanoTime() - started < budget) {
+                changed += snowOnBatch(world, picks.next(), intensity, windAngle);
             }
             grid = null;
         }
@@ -89,22 +75,32 @@ class SnowFall {
             worst / 1e6);
     }
 
-    private int snowOnChunk(WorldServer world, Chunk chunk, float intensity, double windAngle, int interval) {
-        // The same stagger as rain, so chunks do not all update on the same tick.
-        int offset = (chunk.xPosition * 7919 + chunk.zPosition * 104729) & 0x7FFFFFFF;
-        long phase = (world.getTotalWorldTime() + offset) % interval;
-        int pick = RainSchedule.start(phase, interval);
-        int end = RainSchedule.end(phase, interval);
+    /** Queues the columns due this tick in the chunks near players. */
+    static void queueNearPlayers(WorldServer world, SnowPicks picks, int interval) {
+        long time = world.getTotalWorldTime();
+        picks.begin(time);
+        int[] players = RainHandler.playerChunks(world);
+        int near = 0;
+        for (Object loaded : world.theChunkProviderServer.loadedChunks) {
+            Chunk chunk = (Chunk) loaded;
+            if (!RainHandler.nearPlayer(players, chunk, Config.blizzardSnowRadiusChunks)) continue;
+            near++;
+            picks.add(chunk.xPosition, chunk.zPosition, time, interval);
+        }
+        picks.trim(near);
+    }
+
+    private int snowOnBatch(WorldServer world, SnowPicks.Batch batch, float intensity, double windAngle) {
         // Drift checks read the neighbouring chunks, and must never load them.
-        if (pick >= end || !neighboursLoaded(world, chunk.xPosition, chunk.zPosition)) return 0;
+        if (!neighboursLoaded(world, batch.chunkX, batch.chunkZ)) return 0;
 
         int changed = 0;
-        for (; pick < end; pick++) {
+        for (int pick = batch.start; pick < batch.end; pick++) {
             // Picks are thinned at random: changing the interval instead would make the schedule jump.
             if (world.rand.nextFloat() >= intensity) continue;
             int column = RainSchedule.column(pick);
-            int x = (chunk.xPosition << 4) + (column & 15);
-            int z = (chunk.zPosition << 4) + (column >> 4);
+            int x = (batch.chunkX << 4) + (column & 15);
+            int z = (batch.chunkZ << 4) + (column >> 4);
             if (snowOnColumn(world, x, z, windAngle)) changed++;
         }
         return changed;

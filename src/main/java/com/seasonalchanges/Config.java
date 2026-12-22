@@ -282,7 +282,7 @@ public final class Config {
             blizzardWindStrength,
             0,
             2,
-            "How hard the wind pushes players and mobs. 0 turns the push off.");
+            "How hard the wind pushes players and mobs. 0 turns the push off. On a server, its setting applies to everyone.");
         blizzardColdEnabled = configuration
             .getBoolean("enabled", "blizzard.cold", blizzardColdEnabled, "Whether players grow cold in a blizzard.");
         blizzardColdDamage = configuration.getBoolean(
@@ -336,7 +336,7 @@ public final class Config {
             blizzardMeltMaxWaitingCells,
             0,
             1000000,
-            "Melting pauses while more than this many water cells are waiting to move.");
+            "Melting pauses while more than this many water cells are waiting to move within blizzard.snow radiusChunks of a player.");
 
         if (configuration.hasChanged()) {
             configuration.save();

@@ -19,6 +19,21 @@ public final class SnowDepth {
         LEAVES
     }
 
+    /** One column of the world, by height. */
+    interface Column {
+
+        /** Layers of snow in this block, or 0 if it is not snow. */
+        int layers(int y);
+
+        /** Whether this is water on land, or ice, which may have come from snow and may lie on more of it. */
+        boolean meltwater(int y);
+    }
+
+    /** Layers in a full block of snow. */
+    private static final int LAYERS = 8;
+    /** Snow this deep stops the wind: more than half a block. */
+    private static final int WINDBREAK_LAYERS = 5;
+
     /** Most a column may stand above its shallowest neighbour, so that no spikes form. */
     static final int MAX_STEP = 3;
     /** Share of picks that add to, and that take from, an exposed column. */
@@ -30,6 +45,27 @@ public final class SnowDepth {
     /** Whether snow may melt now, outside winter and blizzards. */
     static boolean mayMelt(boolean enabled, boolean raining, boolean daytime) {
         return enabled && !raining && daytime;
+    }
+
+    static boolean stopsWind(int layers) {
+        return layers >= WINDBREAK_LAYERS;
+    }
+
+    /**
+     * The height of the snow cell to melt next, or -1 for none: the topmost, on the ground or under meltwater still
+     * lying on it. A single layer is never melted.
+     *
+     * @param ground the space above the highest solid or liquid block, which snow is not
+     */
+    static int meltingCell(Column column, int ground) {
+        int y = ground;
+        while (column.layers(y) == LAYERS) y++;
+        if (column.layers(y) == 0) y--;
+        // No snow on top, so there may be some beneath water it melted into.
+        while (y >= 0 && column.meltwater(y)) y--;
+        if (y < 0) return -1;
+        int layers = column.layers(y);
+        return layers > 1 || layers == 1 && column.layers(y - 1) > 0 ? y : -1;
     }
 
     /** Units of water from a cell of snow this many layers deep, keeping this percentage of it. */

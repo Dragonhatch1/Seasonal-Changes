@@ -135,7 +135,7 @@ public class BlizzardClient {
         if (!cold || player.capabilities.isFlying || player.isRiding() || player.isInWater()) return;
 
         double push = storm * ColdMeter.exposure(shelter, skyLight)
-            * Config.blizzardWindStrength
+            * BlizzardView.windStrength
             * (player.onGround ? WindPush.GROUND : WindPush.AIR);
         if (player.isSneaking()) push *= WindPush.SNEAKING;
         player.motionX += Math.cos(BlizzardView.windAngle) * push;
@@ -226,6 +226,11 @@ public class BlizzardClient {
         if (volume < 0.02F) {
             stopSound();
             return;
+        }
+        // Respawning makes a new player, and leaves the sound with the old body.
+        if (sound != null && !sound.follows(player)) {
+            stopSound();
+            soundWait = 0;
         }
         if (sound != null) sound.setVolume(volume);
         if (soundWait > 0) {

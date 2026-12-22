@@ -201,12 +201,15 @@ public class Blizzard {
     private static void syncTo(EntityPlayer player) {
         if (!(player instanceof EntityPlayerMP)) return;
         BlizzardMessage message = player.dimension == 0 ? message(data(((EntityPlayerMP) player).worldObj))
-            : new BlizzardMessage(0, 0);
+            : new BlizzardMessage(0, 0, Config.blizzardWindStrength);
         network.sendTo(message, (EntityPlayerMP) player);
     }
 
     /** Sends the strength due by the next sync, for the client to ease towards. */
     private static BlizzardMessage message(Data data) {
-        return new BlizzardMessage(data.cycle.intensityIn(SYNC_TICKS), (float) data.windAngle);
+        return new BlizzardMessage(
+            data.cycle.intensityIn(SYNC_TICKS),
+            (float) data.windAngle,
+            Config.blizzardWindStrength);
     }
 }

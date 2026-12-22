@@ -1,5 +1,6 @@
 package com.seasonalchanges.water;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -22,6 +23,7 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.event.terraingen.ChunkProviderEvent;
 import net.minecraftforge.event.world.ChunkDataEvent;
+import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import com.seasonalchanges.Config;
@@ -57,6 +59,8 @@ public class SeaLevel {
     private static final int WINDOW = 48;
     private static final int TICKS_PER_SECOND = 20;
     private static final int SWEEP_TICKS = 600;
+    /** Fewest ticks between looks through all loaded chunks for work. */
+    private static final int SCAN_TICKS = 10;
     private static final int COLUMNS = 256;
 
     /** The level and rain progress, saved with the world. */
@@ -130,8 +134,12 @@ public class SeaLevel {
         /** The level it was being brought to. At another one the chunk starts over. */
         int resumeLevel;
 
-        int dueChunks;
-        int loadedChunks;
+        /** Loaded chunks to bring to the level, nearest players first, as of the last scan. */
+        final ArrayDeque<Chunk> due = new ArrayDeque<Chunk>();
+        /** Set when a chunk loads: it may need work, or be the neighbour one was waiting for. */
+        boolean chunksLoaded = true;
+        int scannedLevel;
+        long lastScan = -SCAN_TICKS;
         long ticks;
     }
 
@@ -302,13 +310,13 @@ public class SeaLevel {
         return state(world).target;
     }
 
-    /** Loaded chunks not yet at the current level, as of the last tick. */
+    /** Loaded chunks not yet at the current level, as of the last scan. */
     static int dueChunks(World world) {
-        return state(world).dueChunks;
+        return state(world).due.size();
     }
 
     static int loadedChunks(World world) {
-        return state(world).loadedChunks;
+        return ((WorldServer) world).theChunkProviderServer.loadedChunks.size();
     }
 
     /** Whether this chunk's ocean has been brought to the current level. */
@@ -424,7 +432,29 @@ public class SeaLevel {
     }
 
     /** Brings loaded oceans to the current level, nearest players first, within the time budget. */
-    private static void catchUp(final WorldServer world, State state, int level) {
+    private static void catchUp(WorldServer world, State state, int level) {
+        // While work is left, looks again now and then, as players move. With none, only when something changed.
+        if ((state.chunksLoaded || level != state.scannedLevel || !state.due.isEmpty())
+            && state.ticks - state.lastScan >= SCAN_TICKS) scan(world, state, level);
+        if (state.due.isEmpty()) return;
+
+        long deadline = System.nanoTime() + Config.seaCatchUpMillis * 1000000L;
+        VanillaWaterGrid grid = new VanillaWaterGrid(world);
+        grid.batchClientSync();
+        try {
+            catchUpChunks(world, state, level, grid, deadline);
+        } finally {
+            grid.flushClientSync();
+        }
+    }
+
+    /** Lists the loaded chunks that are not at this level, nearest players first. */
+    private static void scan(final WorldServer world, State state, int level) {
+        state.chunksLoaded = false;
+        state.scannedLevel = level;
+        state.lastScan = state.ticks;
+        state.due.clear();
+
         List<Chunk> due = new ArrayList<Chunk>();
         List<?> loaded = world.theChunkProviderServer.loadedChunks;
         for (Object object : loaded) {
@@ -433,13 +463,8 @@ public class SeaLevel {
             // Away from normal, a chunk also needs its joined columns, even when its oceans were generated in place.
             if (stamp(state, chunk.xPosition, chunk.zPosition) == level && !state.pending.contains(key)
                 && (level == 0 || state.joined.containsKey(key))) continue;
-            // Changing water beside an unloaded chunk would load it, so chunks at the edge wait for their neighbours.
-            if (!world.doChunksNearChunkExist((chunk.xPosition << 4) + 8, 0, (chunk.zPosition << 4) + 8, 16)) continue;
-            due.add(chunk);
+            if (neighboursLoaded(world, chunk)) due.add(chunk);
         }
-        state.loadedChunks = loaded.size();
-        state.dueChunks = due.size();
-        if (due.isEmpty()) return;
 
         if (!world.playerEntities.isEmpty()) {
             Collections.sort(due, new Comparator<Chunk>() {
@@ -450,19 +475,22 @@ public class SeaLevel {
                 }
             });
         }
-
-        long deadline = System.nanoTime() + Config.seaCatchUpMillis * 1000000L;
-        VanillaWaterGrid grid = new VanillaWaterGrid(world);
-        grid.batchClientSync();
-        try {
-            catchUpChunks(state, level, due, grid, deadline);
-        } finally {
-            grid.flushClientSync();
-        }
+        state.due.addAll(due);
     }
 
-    private static void catchUpChunks(State state, int level, List<Chunk> due, VanillaWaterGrid grid, long deadline) {
-        for (Chunk chunk : due) {
+    /** Changing water beside an unloaded chunk would load it, so chunks at the edge wait for their neighbours. */
+    private static boolean neighboursLoaded(World world, Chunk chunk) {
+        return world.doChunksNearChunkExist((chunk.xPosition << 4) + 8, 0, (chunk.zPosition << 4) + 8, 16);
+    }
+
+    private static void catchUpChunks(World world, State state, int level, VanillaWaterGrid grid, long deadline) {
+        while (!state.due.isEmpty()) {
+            Chunk chunk = state.due.peek();
+            // It or a neighbour may have unloaded since the scan. Loading again brings on another scan.
+            if (!chunk.isChunkLoaded || !neighboursLoaded(world, chunk)) {
+                state.due.poll();
+                continue;
+            }
             // Looking over a chunk's surroundings takes a while, so do not start on another with no time left.
             if (System.nanoTime() >= deadline) return;
             int originX = chunk.xPosition << 4;
@@ -504,7 +532,7 @@ public class SeaLevel {
             state.stamps.put(key, level);
             state.pending.remove(key);
             state.resumeChunk = Long.MIN_VALUE;
-            state.dueChunks--;
+            state.due.poll();
         }
     }
 
@@ -620,6 +648,14 @@ public class SeaLevel {
 
     private static boolean isOpen(Block block) {
         return block == null || block == Blocks.air || block == Blocks.water;
+    }
+
+    /** Any chunk that loads, new or saved. */
+    @SubscribeEvent
+    public void onChunkReady(ChunkEvent.Load event) {
+        if (event.world.isRemote) return;
+        State state = STATES.get(event.world);
+        if (state != null) state.chunksLoaded = true;
     }
 
     @SubscribeEvent

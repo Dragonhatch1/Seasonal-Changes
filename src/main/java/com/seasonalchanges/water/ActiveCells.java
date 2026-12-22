@@ -242,6 +242,16 @@ final class ActiveCells {
         return size;
     }
 
+    /** As {@link #size}, for these chunks only. */
+    int size(Nearness nearness) {
+        int size = 0;
+        for (ChunkCells cells : chunks.values()) {
+            int waiting = waiting(cells);
+            if (waiting > 0 && nearness.isNear(cells.chunkX, cells.chunkZ)) size += waiting;
+        }
+        return size;
+    }
+
     /** As {@link #size}, for chunks near a player only. */
     int nearSize() {
         int size = 0;

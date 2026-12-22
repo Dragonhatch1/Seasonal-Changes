@@ -1,5 +1,7 @@
 package com.seasonalchanges.blizzard;
 
+import net.minecraft.block.Block;
+import net.minecraft.init.Blocks;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
@@ -49,9 +51,12 @@ public final class Shelter {
 
             @Override
             public boolean solid(int x, int z) {
-                return world.blockExists(x, y, z) && world.getBlock(x, y, z)
-                    .getMaterial()
-                    .blocksMovement();
+                if (!world.blockExists(x, y, z)) return false;
+                Block block = world.getBlock(x, y, z);
+                // Vanilla does not count snow layers as solid, however deep.
+                return block.getMaterial()
+                    .blocksMovement()
+                    || block == Blocks.snow_layer && SnowDepth.stopsWind((world.getBlockMetadata(x, y, z) & 7) + 1);
             }
 
             @Override
