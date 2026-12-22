@@ -107,11 +107,11 @@ public class CommandSeaLevel extends CommandBase {
         double speed = SeaLevel.speed(world);
         say(
             sender,
-            String.format(
+            Config.rainEnabled ? String.format(
                 "Rain raises it 1/8 block per %.1f s of rain (speed %sx). Raining now: %s.",
                 speed > 0 ? Config.seaSecondsPerLevel / speed : Double.POSITIVE_INFINITY,
                 trim(speed),
-                world.isRaining() ? "yes" : "no"));
+                world.isRaining() ? "yes" : "no") : "Rain and runoff do not change it (rain.enabled is off).");
 
         double left = SeaLevel.secondsLeft(world);
         if (left >= 0) {
@@ -140,7 +140,8 @@ public class CommandSeaLevel extends CommandBase {
         lowLand(sender, world, surface, normal);
         say(sender, SeaLevel.lakeReport(world));
         say(sender, SeaLevel.joinReport(world));
-        if (SeaLevel.level(world) < SeaLevel.runoffCeiling() && Config.seaRunoffUnitsPerLevel > 0) {
+        if (Config.rainEnabled && SeaLevel.level(world) < SeaLevel.runoffCeiling()
+            && Config.seaRunoffUnitsPerLevel > 0) {
             say(
                 sender,
                 "Runoff: " + SeaLevel.bankedRunoff(world)

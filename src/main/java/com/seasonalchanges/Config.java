@@ -74,7 +74,11 @@ public final class Config {
             waterSkipLightCheck,
             "Cellular engine: when water and air swap and let the same light through, write the chunk directly and skip the light check, which cannot change anything. Turn off if a mod that watches World.setBlock misses water changes.");
 
-        rainEnabled = configuration.getBoolean("enabled", "rain", rainEnabled, "Whether rain adds water to the world.");
+        rainEnabled = configuration.getBoolean(
+            "enabled",
+            "rain",
+            rainEnabled,
+            "Whether rain adds water to the world. When off, rain and runoff also leave the sea level where it is; /sealevel still changes it.");
         rainRaindropIntervalTicks = configuration.getInt(
             "raindropIntervalTicks",
             "rain",

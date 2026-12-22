@@ -30,7 +30,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
- * One sea level for the whole overworld, in water units above normal. Rain raises it wherever players are.
+ * One sea level for the whole overworld, in water units above normal. Rain raises it wherever players are, unless
+ * rain.enabled is off, which also stops runoff from raising it.
  * <p>
  * Ocean and beach water from the normal surface up is not simulated block by block: {@link VanillaWaterGrid} holds it
  * at this
@@ -237,7 +238,7 @@ public class SeaLevel {
         state.intake = 0;
         state.ticksSinceRunoff++;
         int perLevel = Config.seaRunoffUnitsPerLevel;
-        if (perLevel <= 0 || data.level >= runoffCeiling() || state.changing) {
+        if (!Config.rainEnabled || perLevel <= 0 || data.level >= runoffCeiling() || state.changing) {
             if (data.runoff != 0) {
                 data.runoff = 0;
                 data.markDirty();
@@ -368,7 +369,7 @@ public class SeaLevel {
         State state = state(world);
         Data data = data(world);
 
-        if (world.isRaining()) {
+        if (Config.rainEnabled && world.isRaining()) {
             data.rainProgress += state.speed / ((double) Config.seaSecondsPerLevel * TICKS_PER_SECOND);
             if (data.rainProgress >= 1) {
                 int whole = (int) data.rainProgress;
