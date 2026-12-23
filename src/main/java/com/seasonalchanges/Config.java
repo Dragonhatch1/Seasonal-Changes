@@ -357,7 +357,7 @@ public final class Config {
             "blizzard.snow",
             "overrideLayerInterval",
             false,
-            "Use overrideLayerIntervalTicks for every blizzard instead of a random 100 to 1000. For slower computers. On a server, its setting applies.");
+            "Use overrideLayerIntervalTicks for every blizzard instead of a random 200 to 3600. For slower computers. On a server, its setting applies.");
         property.setLanguageKey("seasonalchanges.config.overrideLayerInterval");
         return property;
     }

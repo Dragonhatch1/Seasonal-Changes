@@ -65,7 +65,7 @@ New package `com.seasonalchanges.blizzard`. Names are suggestions.
 - **Start:** when `worldInfo.isRaining()` goes from false to true, roll `chancePercent`. Read the `WorldInfo` flag, not `world.isRaining()`, which lags because it waits for rain strength to pass 0.2.
 - **Keep it snowing:** at the start call `setRaining(true)`, and raise `setRainTime` to at least the time left in the storm. Vanilla then syncs the rain itself.
 - **End early:** if the `WorldInfo` rain flag turns off (sleep, `/weather clear`, `/toggledownfall`), go straight to `FADING`. Never turn rain back on.
-- **Wind:** pick one angle per storm and drift it slowly. Roll one speed per storm, from 1 to 8, which scales the push. Send both with the intensity. Also roll the snow layer interval per storm, 100 to 1000 ticks.
+- **Wind:** pick one angle per storm and drift it slowly. Roll one speed per storm, from 1 to 8, which scales the push. Send both with the intensity. Also roll the snow layer interval per storm, 200 to 3600 ticks.
 - **Sync:** one small packet (target intensity, wind angle, wind speed) on phase changes, every 100 ticks during a storm, and on login, respawn and dimension change. Send 0 outside the overworld. The client eases towards the target each tick. Never send every tick.
 - Reset the client values on disconnect, or the next world opens in a whiteout.
 - **Command:** `/blizzard start [seconds] [speed] [layer ticks] | stop | status`, permission level 2. `status` shows phase, intensity, time left, wind, columns changed per tick, and milliseconds per tick.
