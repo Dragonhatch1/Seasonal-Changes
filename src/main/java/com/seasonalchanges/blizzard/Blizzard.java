@@ -54,6 +54,9 @@ public class Blizzard {
         /** How often this storm lays snow, rolled when it starts. See {@link #layerTicks}. */
         int rolledLayerTicks = MAX_LAYER_TICKS;
 
+        /** Ticks of melting weather so far, which snowmelt is timed by. See {@link SnowMelt}. */
+        long meltTicks;
+
         /** Ticks between snow layers on a column: the rolled time, unless the config overrides it. */
         int layerTicks() {
             return Config.blizzardOverrideLayerInterval ? Config.blizzardOverrideLayerIntervalTicks : rolledLayerTicks;
@@ -77,6 +80,7 @@ public class Blizzard {
             // Likewise for snow, with the gentlest time.
             int ticks = tag.getInteger("layerTicks");
             rolledLayerTicks = ticks >= MIN_LAYER_TICKS && ticks <= MAX_LAYER_TICKS ? ticks : MAX_LAYER_TICKS;
+            meltTicks = tag.getLong("meltTicks");
         }
 
         @Override
@@ -90,6 +94,7 @@ public class Blizzard {
             tag.setDouble("windAngle", windAngle);
             tag.setFloat("windSpeed", windSpeed);
             tag.setInteger("layerTicks", rolledLayerTicks);
+            tag.setLong("meltTicks", meltTicks);
         }
     }
 

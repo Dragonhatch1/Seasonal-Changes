@@ -1,5 +1,6 @@
 package com.seasonalchanges.water;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -79,6 +80,16 @@ public class SeaLevelTest {
         assertTrue(SeaLevel.isLake(63, SeaLevel.surfaceUnits(SURFACE_Y, -1)));
         assertTrue(SeaLevel.isLake(63, SeaLevel.surfaceUnits(SURFACE_Y, -16)));
         assertFalse(SeaLevel.isLake(61, SeaLevel.surfaceUnits(SURFACE_Y, -16)));
+    }
+
+    @Test
+    public void remembersEveryLevelAChunkWasPartlyBroughtTo() {
+        int[] range = SeaLevel.widen(null, 64);
+        assertArrayEquals(new int[] { 64, 64 }, range);
+        range = SeaLevel.widen(range, 0);
+        range = SeaLevel.widen(range, -8);
+        range = SeaLevel.widen(range, 16);
+        assertArrayEquals(new int[] { -8, 64 }, range);
     }
 
     @Test

@@ -109,7 +109,7 @@ A column may be at most 3 layers deeper than its lowest neighbour, unless it is 
 ## 7. Melt into water
 
 - Runs when no blizzard is active, it is not raining, it is daytime, and `melt.enabled` is on.
-- Uses `RainSchedule` with `melt.intervalTicks`, in the same radius as snowfall.
+- Uses `RainSchedule` with `melt.intervalTicks`, in the same radius as snowfall. Timed by a saved count of melting ticks, not world time: at a one-day interval, columns due at night would never melt.
 - Take the **topmost** snow cell of the column. If it has 2 or more layers, convert that whole cell to the same number of water units with `grid.setAmount`. A snow layer and a water unit are both 1/8 of a block, so the height matches and nothing needs storing.
 - `melt.waterPercent` scales the water. If it rounds to 0, remove the snow instead.
 - On leaves, just remove the snow. Water would pour from every tree.

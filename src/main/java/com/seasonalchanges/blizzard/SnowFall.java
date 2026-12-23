@@ -43,7 +43,7 @@ class SnowFall {
         long budget = Config.blizzardSnowBudgetMillis * 1000000L;
         int changed = 0;
 
-        queueNearPlayers(world, picks, interval);
+        queueNearPlayers(world, picks, world.getTotalWorldTime(), interval);
         if (intensity > 0 && !picks.isEmpty()) {
             grid = new VanillaWaterGrid(world);
             while (!picks.isEmpty() && System.nanoTime() - started < budget) {
@@ -75,9 +75,11 @@ class SnowFall {
             worst / 1e6);
     }
 
-    /** Queues the columns due this tick in the chunks near players, or in every loaded chunk if the radius is 0. */
-    static void queueNearPlayers(WorldServer world, SnowPicks picks, int interval) {
-        long time = world.getTotalWorldTime();
+    /**
+     * Queues the columns due at this time in the chunks near players, or in every loaded chunk if the radius is 0. The
+     * time goes up by one a tick, on whatever clock the caller keeps.
+     */
+    static void queueNearPlayers(WorldServer world, SnowPicks picks, long time, int interval) {
         picks.begin(time);
         int radius = Config.blizzardSnowRadiusChunks;
         int[] players = radius > 0 ? RainHandler.playerChunks(world) : null;

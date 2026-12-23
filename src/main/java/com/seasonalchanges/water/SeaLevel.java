@@ -55,6 +55,7 @@ public class SeaLevel {
     private static final String SPILL_TAG = "seasonalchangesSpill";
     private static final String JOINED_TAG = "seasonalchangesJoinedMouths";
     private static final String PENDING_TAG = "seasonalchangesPending";
+    private static final String PARTIAL_TAG = "seasonalchangesPartial";
     /** Columns of a trapped-lake window: the chunk and one chunk all round it. */
     private static final int WINDOW = 48;
     private static final int TICKS_PER_SECOND = 20;
@@ -113,6 +114,11 @@ public class SeaLevel {
          */
         final Map<Long, byte[]> joined = new ConcurrentHashMap<Long, byte[]>();
         final Set<Long> pending = Collections.newSetFromMap(new ConcurrentHashMap<Long, Boolean>());
+        /**
+         * Per chunk only partly brought to a level, the lowest and highest level tried since it was last finished. Some
+         * of its columns may hold water at any of them. Saved with the chunk.
+         */
+        final Map<Long, int[]> partial = new ConcurrentHashMap<Long, int[]>();
         int joinChecks;
         long joinNanos;
 
@@ -322,7 +328,9 @@ public class SeaLevel {
     /** Whether this chunk's ocean has been brought to the current level. */
     static boolean caughtUp(World world, int chunkX, int chunkZ) {
         State state = state(world);
-        return stamp(state, chunkX, chunkZ) == level(world) && !state.pending.contains(key(chunkX, chunkZ));
+        long key = key(chunkX, chunkZ);
+        return stamp(state, chunkX, chunkZ) == level(world) && !state.pending.contains(key)
+            && !state.partial.containsKey(key);
     }
 
     /** The chunk's columns joined to the sea, or null if not yet worked out. */
@@ -394,6 +402,12 @@ public class SeaLevel {
         return stamp == null ? 0 : stamp;
     }
 
+    /** The lowest and highest of these levels, given those so far, or null for none yet. */
+    static int[] widen(int[] range, int level) {
+        if (range == null) return new int[] { level, level };
+        return new int[] { Math.min(range[0], level), Math.max(range[1], level) };
+    }
+
     // ---- Events ------------------------------------------------------------------------------------------------
 
     @SubscribeEvent
@@ -462,6 +476,7 @@ public class SeaLevel {
             long key = key(chunk.xPosition, chunk.zPosition);
             // Away from normal, a chunk also needs its joined columns, even when its oceans were generated in place.
             if (stamp(state, chunk.xPosition, chunk.zPosition) == level && !state.pending.contains(key)
+                && !state.partial.containsKey(key)
                 && (level == 0 || state.joined.containsKey(key))) continue;
             if (neighboursLoaded(world, chunk)) due.add(chunk);
         }
@@ -501,16 +516,20 @@ public class SeaLevel {
             if (!state.joined.containsKey(key)) join(state, grid, chunk);
             // Newly joined columns still hold water at the normal height, so that is covered too.
             int old = state.pending.contains(key) ? 0 : from;
+            // As do columns brought to another level before the sea moved on, with the rest of the chunk not yet done.
+            int[] tried = widen(state.partial.get(key), level);
+            int lowest = Math.min(Math.min(from, old), tried[0]);
+            int highest = Math.max(Math.max(from, old), tried[1]);
             // Covers the old surface too: water left above a lowered sea is taken away, and the hollow below a raised
             // one is filled.
-            int scanBottom = bottomY(Config.seaSurfaceY, Math.min(Math.min(from, old), level));
-            int scanTop = topY(surfaceUnits(Config.seaSurfaceY, Math.max(Math.max(from, old), level)));
+            int scanBottom = bottomY(Config.seaSurfaceY, lowest);
+            int scanTop = topY(surfaceUnits(Config.seaSurfaceY, highest));
 
             // Water a rim holds in above the new sea stays as a lake. Worked out when water is first taken away, and
             // kept to from then on.
             byte[] spills = null;
             if (Config.seaKeepTrappedLakes) {
-                spills = Math.max(from, old) > level ? spills(state, grid, chunk) : state.spills.get(key);
+                spills = highest > level ? spills(state, grid, chunk) : state.spills.get(key);
             }
 
             int column = key == state.resumeChunk && level == state.resumeLevel ? state.resumeColumn : 0;
@@ -519,6 +538,7 @@ public class SeaLevel {
                     state.resumeChunk = key;
                     state.resumeColumn = column;
                     state.resumeLevel = level;
+                    state.partial.put(key, tried);
                     return;
                 }
                 grid.catchUpColumn(
@@ -531,6 +551,7 @@ public class SeaLevel {
             }
             state.stamps.put(key, level);
             state.pending.remove(key);
+            state.partial.remove(key);
             state.resumeChunk = Long.MIN_VALUE;
             state.due.poll();
         }
@@ -568,6 +589,12 @@ public class SeaLevel {
                 it.remove();
                 state.pending.remove(key);
             }
+        }
+        for (Iterator<Long> it = state.partial.keySet()
+            .iterator(); it.hasNext();) {
+            long key = it.next();
+            if (!world.getChunkProvider()
+                .chunkExists(ChunkKeys.chunkX(key), ChunkKeys.chunkZ(key))) it.remove();
         }
         for (Iterator<Long> it = state.spills.keySet()
             .iterator(); it.hasNext();) {
@@ -674,6 +701,8 @@ public class SeaLevel {
             if (joined.length == COLUMNS) state(event.world).joined.put(key, joined);
             if (tag.getBoolean(PENDING_TAG)) state(event.world).pending.add(key);
         }
+        int[] partial = tag.getIntArray(PARTIAL_TAG);
+        if (partial.length == 2) state(event.world).partial.put(key, partial);
     }
 
     @SubscribeEvent
@@ -697,6 +726,9 @@ public class SeaLevel {
             if (state.pending.contains(key)) event.getData()
                 .setBoolean(PENDING_TAG, true);
         }
+        int[] partial = state.partial.get(key);
+        if (partial != null) event.getData()
+            .setIntArray(PARTIAL_TAG, partial);
     }
 
     /** Works out which of a chunk's columns are joined to the sea, over the window around it. */

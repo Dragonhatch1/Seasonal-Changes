@@ -32,7 +32,9 @@ public class SnowSeason {
         if (Season.isWinter()) {
             if (raining) Blizzard.SNOW.tick(world, 1, data.windAngle, Config.seasonWinterLayerIntervalTicks);
         } else if (SnowDepth.mayMelt(Config.blizzardMeltEnabled, raining, world.isDaytime())) {
-            melt.tick(world);
+            // Saved, or short sessions would start the round over and only ever reach the same columns.
+            melt.tick(world, data.meltTicks++);
+            data.markDirty();
         }
     }
 }

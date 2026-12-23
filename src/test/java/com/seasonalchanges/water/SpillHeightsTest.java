@@ -8,6 +8,12 @@ import org.junit.Test;
 
 public class SpillHeightsTest {
 
+    /** Void worlds: every column drains at the bottom of the world. */
+    @Test
+    public void emptyColumnsHoldNothing() {
+        for (int level : SpillHeights.compute(new int[48 * 48], 48)) assertEquals(0, level);
+    }
+
     private static final int WIDTH = 7;
 
     private static int[] flat(int floor) {

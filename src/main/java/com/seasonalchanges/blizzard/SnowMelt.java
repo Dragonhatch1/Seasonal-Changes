@@ -18,10 +18,14 @@ class SnowMelt {
 
     private final SnowPicks picks = new SnowPicks();
 
-    void tick(WorldServer world) {
+    /**
+     * @param meltTicks ticks of melting weather so far. World time would not do: at an interval of one day, each column
+     *                  would come due at the same hour every day, and those due at night would never melt
+     */
+    void tick(WorldServer world, long meltTicks) {
         long started = System.nanoTime();
         long budget = Config.blizzardSnowBudgetMillis * 1000000L;
-        SnowFall.queueNearPlayers(world, picks, Config.blizzardMeltIntervalTicks);
+        SnowFall.queueNearPlayers(world, picks, meltTicks, Config.blizzardMeltIntervalTicks);
         if (picks.isEmpty()) return;
         // Every melted cell is more water to move, so wait while the water here has plenty to do.
         if (CellularWater.waitingNearPlayers(world, Config.blizzardSnowRadiusChunks)

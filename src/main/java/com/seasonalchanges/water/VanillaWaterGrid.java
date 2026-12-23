@@ -236,12 +236,13 @@ public class VanillaWaterGrid implements WaterGrid {
 
     /**
      * The lowest y water could stand at in this column: just above its ground, beneath any water. 0 in an unloaded
-     * chunk, which then counts as draining.
+     * chunk or an empty column, which then counts as draining.
      */
     int floorAt(int x, int z) {
         Chunk chunk = loadedChunk(x >> 4, z >> 4);
         if (chunk == null) return 0;
-        int y = chunk.getPrecipitationHeight(x & 15, z & 15);
+        // Vanilla gives -1 for a column with nothing in it, as in a void world.
+        int y = Math.max(0, chunk.getPrecipitationHeight(x & 15, z & 15));
         while (y > 0) {
             Block block = chunk.getBlock(x & 15, y - 1, z & 15);
             if (!isVanillaWater(block) && block.getMaterial() != Material.air) break;
