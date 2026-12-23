@@ -169,7 +169,7 @@ public final class Config {
             "keepTrappedLakes",
             "sea",
             seaKeepTrappedLakes,
-            "When the sea drops, leave the water a rim holds in as a lake that rain can fill, instead of draining it. Each chunk is checked once, over the three by three chunks around it, so basins wider than that still drain.");
+            "Let rims and walls higher than the sea keep it apart from what they enclose. When the sea drops, the water inside stays as a lake that rain can fill. When it rises, the ground inside stays dry. Each chunk is checked over the three by three chunks around it, and again after a player builds nearby, so only enclosures up to 17 blocks wide count wherever they stand.");
         seaRiverMouthBlocks = configuration.getInt(
             "riverMouthBlocks",
             "sea",

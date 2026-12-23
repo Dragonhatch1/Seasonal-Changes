@@ -22,12 +22,14 @@ import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.event.terraingen.ChunkProviderEvent;
+import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.world.ChunkDataEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import com.seasonalchanges.Config;
 
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
@@ -46,6 +48,9 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * Low ground joined to an ocean or beach (see {@link SeaReach}) belongs to the sea too, whatever its biome, except
  * rivers beyond their mouths. Which columns those are is worked out from the loaded terrain the first time a chunk
  * needs it.
+ * <p>
+ * Ground behind a rim or wall higher than the sea stays out of it (see {@link SpillHeights}), whether that holds water
+ * in or keeps it out. Building or digging nearby has the rims looked at again.
  */
 public class SeaLevel {
 
@@ -56,6 +61,10 @@ public class SeaLevel {
     private static final String JOINED_TAG = "seasonalchangesJoinedMouths";
     private static final String PENDING_TAG = "seasonalchangesPending";
     private static final String PARTIAL_TAG = "seasonalchangesPartial";
+    /** Set on chunks whose spill levels were up to date when saved. */
+    private static final String RIMS_TAG = "seasonalchangesRimsChecked";
+    /** Ticks without building nearby before rims are looked at again, and between tries at the edge of loaded land. */
+    private static final int RIM_TICKS = 40;
     /** Columns of a trapped-lake window: the chunk and one chunk all round it. */
     private static final int WINDOW = 48;
     private static final int TICKS_PER_SECOND = 20;
@@ -103,9 +112,12 @@ public class SeaLevel {
         final Map<Long, Integer> stamps = new ConcurrentHashMap<Long, Integer>();
         /**
          * Per chunk, the level each column holds before spilling over a rim (see {@link SpillHeights}), as unsigned
-         * bytes indexed z * 16 + x. Worked out the first time the sea drops in that chunk, then saved with it.
+         * bytes indexed z * 16 + x. Worked out the first time the sea changes in that chunk, then saved with it. All 0
+         * in a chunk without sea columns.
          */
         final Map<Long, byte[]> spills = new ConcurrentHashMap<Long, byte[]>();
+        /** Chunks whose spill levels may be out of date, and the tick from which to work them out again. */
+        final Map<Long, Long> staleRims = new ConcurrentHashMap<Long, Long>();
         int lakeChecks;
         long lakeNanos;
         /**
@@ -203,6 +215,14 @@ public class SeaLevel {
     /** Whether a column that holds water up to this height before spilling holds it above the sea, as a lake. */
     static boolean isLake(int spillHeight, int surfaceUnits) {
         return spillHeight * UNITS > surfaceUnits;
+    }
+
+    /**
+     * Whether a column stays out of a sea at this surface, behind a rim at least that high. Unlike {@link #isLake} this
+     * takes in a sea level with the top of the rim, which does not yet run over it.
+     */
+    static boolean keepsOut(int spillHeight, int surfaceUnits) {
+        return spillHeight > 0 && spillHeight * UNITS >= surfaceUnits;
     }
 
     /** Most water given out that later intake has to make up first, in unit rises. */
@@ -328,9 +348,18 @@ public class SeaLevel {
     /** Whether this chunk's ocean has been brought to the current level. */
     static boolean caughtUp(World world, int chunkX, int chunkZ) {
         State state = state(world);
+        return settled(state, chunkX, chunkZ, level(world));
+    }
+
+    private static boolean settled(State state, int chunkX, int chunkZ, int level) {
         long key = key(chunkX, chunkZ);
-        return stamp(state, chunkX, chunkZ) == level(world) && !state.pending.contains(key)
-            && !state.partial.containsKey(key);
+        if (stamp(state, chunkX, chunkZ) != level || state.pending.contains(key) || state.partial.containsKey(key)) {
+            return false;
+        }
+        // Away from normal, a chunk also needs its joined columns and rims, even when its oceans were generated in
+        // place.
+        return level == 0
+            || state.joined.containsKey(key) && (!Config.seaKeepTrappedLakes || state.spills.containsKey(key));
     }
 
     /** The chunk's columns joined to the sea, or null if not yet worked out. */
@@ -339,13 +368,23 @@ public class SeaLevel {
     }
 
     /**
-     * Whether a rim keeps this column (z * 16 + x) apart from a sea at this surface, which makes its water a lake. Only
-     * known once the sea has dropped in the chunk; until then its columns all follow the sea.
+     * Whether a rim or wall keeps this column (z * 16 + x) apart from a sea at this surface, which makes any water in
+     * it
+     * a lake. Only known once the sea has changed in the chunk; until then its columns all follow the sea.
      */
     static boolean holdsLake(World world, int chunkX, int chunkZ, int column, int surfaceUnits) {
-        if (!Config.seaKeepTrappedLakes) return false;
+        return keepsOut(spill(world, chunkX, chunkZ, column), surfaceUnits);
+    }
+
+    /** As {@link #holdsLake}, but only behind a rim higher than the sea, which a level beach is not. */
+    static boolean walledOff(World world, int chunkX, int chunkZ, int column, int surfaceUnits) {
+        return isLake(spill(world, chunkX, chunkZ, column), surfaceUnits);
+    }
+
+    private static int spill(World world, int chunkX, int chunkZ, int column) {
+        if (!Config.seaKeepTrappedLakes) return 0;
         byte[] spills = state(world).spills.get(key(chunkX, chunkZ));
-        return spills != null && isLake(spills[column] & 255, surfaceUnits);
+        return spills == null ? 0 : spills[column] & 255;
     }
 
     static boolean isSeaBiome(BiomeGenBase biome) {
@@ -442,7 +481,70 @@ public class SeaLevel {
         runoff(world, state, data);
 
         if (++state.ticks % SWEEP_TICKS == 0) forgetUnloaded(world, state);
+        recheckRims(world, state, data.level);
         catchUp(world, state, data.level);
+    }
+
+    /** Works out the rims of one chunk again, a while after the last building or digging near it. */
+    private static void recheckRims(WorldServer world, State state, int level) {
+        if (state.staleRims.isEmpty() || !Config.seaKeepTrappedLakes) return;
+        for (Map.Entry<Long, Long> entry : state.staleRims.entrySet()) {
+            if (entry.getValue() > state.ticks) continue;
+            long key = entry.getKey();
+            int chunkX = ChunkKeys.chunkX(key);
+            int chunkZ = ChunkKeys.chunkZ(key);
+            Chunk chunk = world.getChunkProvider()
+                .chunkExists(chunkX, chunkZ) ? world.getChunkFromChunkCoords(chunkX, chunkZ) : null;
+            if (chunk == null || !neighboursLoaded(world, chunk)) {
+                state.staleRims.put(key, state.ticks + RIM_TICKS);
+                continue;
+            }
+            VanillaWaterGrid grid = new VanillaWaterGrid(world);
+            byte[] before = state.spills.get(key);
+            if (!state.joined.containsKey(key)) join(state, grid, chunk);
+            byte[] after = spills(state, grid, chunk);
+            chunk.setChunkModified();
+            if (before != null && opened(before, after, surfaceUnits(Config.seaSurfaceY, level))) {
+                // Has the chunk brought to the level again, now with these columns.
+                state.partial.put(key, widen(state.partial.get(key), level));
+                state.chunksLoaded = true;
+            }
+            return;
+        }
+    }
+
+    /** Whether any column kept out of a sea at this surface before no longer is. */
+    static boolean opened(byte[] before, byte[] after, int surfaceUnits) {
+        for (int column = 0; column < before.length; column++) {
+            if (keepsOut(before[column] & 255, surfaceUnits) && !keepsOut(after[column] & 255, surfaceUnits))
+                return true;
+        }
+        return false;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onPlace(BlockEvent.PlaceEvent event) {
+        rimsMayChange(event.world, event.x, event.y, event.z);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onBreak(BlockEvent.BreakEvent event) {
+        rimsMayChange(event.world, event.x, event.y, event.z);
+    }
+
+    /** Notes that a block at the top of its column changed, for every chunk whose window takes that column in. */
+    private static void rimsMayChange(World world, int x, int y, int z) {
+        if (!Config.seaKeepTrappedLakes || !active(world)) return;
+        State state = state(world);
+        // Mining below the ground leaves its height as it was.
+        if (y + 1 < new VanillaWaterGrid(world).floorAt(x, z)) return;
+        for (int chunkX = (x >> 4) - 1; chunkX <= (x >> 4) + 1; chunkX++) {
+            for (int chunkZ = (z >> 4) - 1; chunkZ <= (z >> 4) + 1; chunkZ++) {
+                long key = key(chunkX, chunkZ);
+                // Rims not worked out yet will be, before the sea next changes there.
+                if (state.spills.containsKey(key)) state.staleRims.put(key, state.ticks + RIM_TICKS);
+            }
+        }
     }
 
     /** Brings loaded oceans to the current level, nearest players first, within the time budget. */
@@ -473,11 +575,7 @@ public class SeaLevel {
         List<?> loaded = world.theChunkProviderServer.loadedChunks;
         for (Object object : loaded) {
             Chunk chunk = (Chunk) object;
-            long key = key(chunk.xPosition, chunk.zPosition);
-            // Away from normal, a chunk also needs its joined columns, even when its oceans were generated in place.
-            if (stamp(state, chunk.xPosition, chunk.zPosition) == level && !state.pending.contains(key)
-                && !state.partial.containsKey(key)
-                && (level == 0 || state.joined.containsKey(key))) continue;
+            if (settled(state, chunk.xPosition, chunk.zPosition, level)) continue;
             if (neighboursLoaded(world, chunk)) due.add(chunk);
         }
 
@@ -525,12 +623,9 @@ public class SeaLevel {
             int scanBottom = bottomY(Config.seaSurfaceY, lowest);
             int scanTop = topY(surfaceUnits(Config.seaSurfaceY, highest));
 
-            // Water a rim holds in above the new sea stays as a lake. Worked out when water is first taken away, and
-            // kept to from then on.
-            byte[] spills = null;
-            if (Config.seaKeepTrappedLakes) {
-                spills = highest > level ? spills(state, grid, chunk) : state.spills.get(key);
-            }
+            // Water a rim holds in above the new sea stays as a lake, and ground behind a wall higher than it stays
+            // dry.
+            byte[] spills = Config.seaKeepTrappedLakes ? spills(state, grid, chunk) : null;
 
             int column = key == state.resumeChunk && level == state.resumeLevel ? state.resumeColumn : 0;
             for (; column < COLUMNS; column++) {
@@ -600,7 +695,10 @@ public class SeaLevel {
             .iterator(); it.hasNext();) {
             long key = it.next();
             if (!world.getChunkProvider()
-                .chunkExists(ChunkKeys.chunkX(key), ChunkKeys.chunkZ(key))) it.remove();
+                .chunkExists(ChunkKeys.chunkX(key), ChunkKeys.chunkZ(key))) {
+                it.remove();
+                state.staleRims.remove(key);
+            }
         }
     }
 
@@ -694,7 +792,12 @@ public class SeaLevel {
         if (tag.hasKey(CHUNK_TAG)) state(event.world).stamps.put(key, tag.getInteger(CHUNK_TAG));
         if (tag.hasKey(SPILL_TAG)) {
             byte[] spill = tag.getByteArray(SPILL_TAG);
-            if (spill.length == COLUMNS) state(event.world).spills.put(key, spill);
+            if (spill.length == COLUMNS) {
+                State state = state(event.world);
+                state.spills.put(key, spill);
+                // Building nearby just before the save, or a save from before walls counted.
+                if (!tag.getBoolean(RIMS_TAG)) state.staleRims.put(key, 0L);
+            }
         }
         if (tag.hasKey(JOINED_TAG)) {
             byte[] joined = tag.getByteArray(JOINED_TAG);
@@ -714,11 +817,14 @@ public class SeaLevel {
         if (stamp != 0) event.getData()
             .setInteger(CHUNK_TAG, stamp);
 
-        byte[] spill = state.spills.get(key(event.getChunk().xPosition, event.getChunk().zPosition));
-        if (spill != null) event.getData()
-            .setByteArray(SPILL_TAG, spill);
-
         long key = key(event.getChunk().xPosition, event.getChunk().zPosition);
+        byte[] spill = state.spills.get(key);
+        if (spill != null) {
+            event.getData()
+                .setByteArray(SPILL_TAG, spill);
+            event.getData()
+                .setBoolean(RIMS_TAG, !state.staleRims.containsKey(key));
+        }
         byte[] joined = state.joined.get(key);
         if (joined != null) {
             event.getData()
@@ -772,11 +878,22 @@ public class SeaLevel {
         state.joinNanos += System.nanoTime() - start;
     }
 
-    /** A chunk's spill levels, worked out over the window around it the first time they are needed. */
+    /**
+     * A chunk's spill levels, worked out over the window around it the first time they are needed and after building
+     * nearby. Its joined columns must be known.
+     */
     private static byte[] spills(State state, VanillaWaterGrid grid, Chunk chunk) {
         long key = key(chunk.xPosition, chunk.zPosition);
         byte[] cached = state.spills.get(key);
-        if (cached != null) return cached;
+        boolean stale = state.staleRims.remove(key) != null;
+        if (cached != null && !stale) return cached;
+
+        // Inland the sea never asks.
+        if (!hasSea(state.joined.get(key))) {
+            byte[] none = new byte[COLUMNS];
+            state.spills.put(key, none);
+            return none;
+        }
 
         long start = System.nanoTime();
         int margin = (WINDOW - 16) / 2;
@@ -800,6 +917,11 @@ public class SeaLevel {
         return spill;
     }
 
+    private static boolean hasSea(byte[] joined) {
+        for (byte column : joined) if (column != 0) return true;
+        return false;
+    }
+
     /** How many chunks have had their joined columns worked out, and the average time each took. */
     static String joinReport(World world) {
         State state = state(world);
@@ -813,10 +935,11 @@ public class SeaLevel {
     /** How many chunks have had their trapped lakes worked out, and the average time each took. */
     static String lakeReport(World world) {
         State state = state(world);
-        if (!Config.seaKeepTrappedLakes) return "Trapped lakes: off (sea.keepTrappedLakes).";
-        if (state.lakeChecks == 0) return "Trapped lakes: no chunks checked yet (only done when the sea drops).";
+        if (!Config.seaKeepTrappedLakes) return "Trapped lakes and walls: off (sea.keepTrappedLakes).";
+        if (state.lakeChecks == 0)
+            return "Trapped lakes and walls: no chunks checked yet (only done when the sea changes).";
         return String.format(
-            "Trapped lakes: %d chunks checked since start, %.2f ms each on average (once per chunk, then saved).",
+            "Trapped lakes and walls: %d chunks checked since start, %.2f ms each on average (saved, and redone after building nearby).",
             state.lakeChecks,
             state.lakeNanos / 1e6 / state.lakeChecks);
     }

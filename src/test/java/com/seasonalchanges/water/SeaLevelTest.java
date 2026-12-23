@@ -92,6 +92,51 @@ public class SeaLevelTest {
         assertArrayEquals(new int[] { -8, 64 }, range);
     }
 
+    /** Floors of a level beach with a square wall of this height on it, dry ground inside. */
+    private static int[] walled(int wallTop) {
+        int[] floors = new int[48 * 48];
+        java.util.Arrays.fill(floors, 63);
+        for (int i = 16; i <= 32; i++) {
+            for (int cell : new int[] { 16 * 48 + i, 32 * 48 + i, i * 48 + 16, i * 48 + 32 }) floors[cell] = wallTop;
+        }
+        return floors;
+    }
+
+    @Test
+    public void wallKeepsTheSeaOutUpToItsTop() {
+        int[] levels = SpillHeights.compute(walled(67), 48);
+        int inside = levels[24 * 48 + 24];
+        int outside = levels[5 * 48 + 5];
+        assertTrue(SeaLevel.keepsOut(inside, SeaLevel.surfaceUnits(SURFACE_Y, 1)));
+        assertTrue(SeaLevel.keepsOut(inside, SeaLevel.surfaceUnits(SURFACE_Y, 32)));
+        assertFalse(SeaLevel.keepsOut(inside, SeaLevel.surfaceUnits(SURFACE_Y, 33)));
+        assertFalse(SeaLevel.keepsOut(outside, SeaLevel.surfaceUnits(SURFACE_Y, 1)));
+    }
+
+    @Test
+    public void gapInTheWallLetsTheSeaIn() {
+        int[] floors = walled(67);
+        floors[16 * 48 + 24] = 63;
+        int inside = SpillHeights.compute(floors, 48)[24 * 48 + 24];
+        assertFalse(SeaLevel.keepsOut(inside, SeaLevel.surfaceUnits(SURFACE_Y, 1)));
+    }
+
+    @Test
+    public void chunkWithoutRimsKeepsNothingOut() {
+        assertFalse(SeaLevel.keepsOut(0, 0));
+        assertFalse(SeaLevel.keepsOut(0, SeaLevel.surfaceUnits(SURFACE_Y, 0)));
+    }
+
+    @Test
+    public void noticesOnlyColumnsThatOpened() {
+        int surface = SeaLevel.surfaceUnits(SURFACE_Y, 8);
+        byte[] low = { 63, 63 };
+        byte[] high = { 63, (byte) 200 };
+        assertTrue(SeaLevel.opened(high, low, surface));
+        assertFalse(SeaLevel.opened(low, high, surface));
+        assertFalse(SeaLevel.opened(high, high, surface));
+    }
+
     @Test
     public void runoffWaitIsSaved() {
         SeaLevel.Data data = new SeaLevel.Data("test");

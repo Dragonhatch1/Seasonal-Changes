@@ -112,6 +112,10 @@ public class VanillaWaterGrid implements WaterGrid {
      * own top, when it is below normal) up to the sea level, with nothing but water above. The sea is not simulated: it
      * keeps its level, so water flowing into it is
      * taken in and water it gives to the land is replaced.
+     * <p>
+     * When the surface lies exactly between two blocks, the empty block on top belongs to the sea only over water,
+     * where
+     * it takes in what flows onto it. Over a beach it is open air, where a bucket can be emptied.
      */
     public boolean isSea(int x, int y, int z) {
         if (!sea || y < seaBottom || y > seaTop || y >= world.getHeight()) return false;
@@ -119,9 +123,25 @@ public class VanillaWaterGrid implements WaterGrid {
         return chunk != null && realAmount(chunk, x, y, z) >= 0 && isSea(chunk, x, y, z);
     }
 
+    /**
+     * As {@link #isSea}, or the empty block level with the sea's surface on open shore. Rain and melted snow there go
+     * to
+     * the sea rather than leaving puddles all along the beach.
+     */
+    public boolean drainsToSea(int x, int y, int z) {
+        if (isSea(x, y, z)) return true;
+        if (!sea || y != seaTop || y >= world.getHeight() || SeaLevel.amountAt(seaSurface, y) > 0) return false;
+        Chunk chunk = loadedChunk(x >> 4, z >> 4);
+        return chunk != null && realAmount(chunk, x, y, z) >= 0
+            && isSeaColumn(chunk, x, z)
+            && !SeaLevel.walledOff(world, chunk.xPosition, chunk.zPosition, (z & 15) << 4 | (x & 15), seaSurface)
+            && isOpenAbove(chunk, x, y, z);
+    }
+
     private boolean isSea(Chunk chunk, int x, int y, int z) {
         return sea && y >= seaBottom
             && y <= seaTop
+            && (SeaLevel.amountAt(seaSurface, y) > 0 || y > 0 && isVanillaWater(chunk.getBlock(x & 15, y - 1, z & 15)))
             && isSeaColumn(chunk, x, z)
             && !SeaLevel.holdsLake(world, chunk.xPosition, chunk.zPosition, (z & 15) << 4 | (x & 15), seaSurface)
             && isOpenAbove(chunk, x, y, z);
@@ -213,10 +233,12 @@ public class VanillaWaterGrid implements WaterGrid {
         if (!sea || !isSeaColumn(chunk, x, z)) return;
         cause(Cause.SEA);
 
-        boolean lake = SeaLevel.isLake(keepBelow, seaSurface);
+        boolean lake = SeaLevel.keepsOut(keepBelow, seaSurface);
         int top = Math.min(scanTop, world.getHeight() - 1);
         for (int y = Math.max(0, scanBottom); y <= top; y++) {
-            // Water a rim holds in stays as a lake down to its bed: ordinary water, which rain can fill.
+            // Behind a rim or wall the sea changes nothing. Water there stays as a lake down to its bed: ordinary
+            // water,
+            // which rain can fill. Dry ground stays dry.
             if (lake && y < keepBelow) continue;
             if (!isOpenAbove(chunk, x, y, z)) continue;
             int real = realAmount(chunk, x, y, z);

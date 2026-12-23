@@ -69,7 +69,7 @@ class SnowMelt {
             .isLeaves(world, x, floor - 1, z) ? 0
                 : SnowDepth.waterUnits(column.layers(y), Config.blizzardMeltWaterPercent);
         // The sea takes its snow back without a trace.
-        if (units == 0 || grid.isSea(x, y, z)) world.setBlock(x, y, z, Blocks.air, 0, 3);
+        if (units == 0 || grid.drainsToSea(x, y, z)) world.setBlock(x, y, z, Blocks.air, 0, 3);
         else grid.setAmount(x, y, z, units);
     }
 }

@@ -87,7 +87,7 @@ public class RainHandler {
         // Rain drips through leaves and lands on whatever is beneath the canopy.
         if (isLeaves(world, x, y - 1, z)) y = belowLeaves(world, x, y - 1, z);
         // Rain on the sea raises the shared sea level instead (see SeaLevel), the same everywhere.
-        if (grid.isSea(x, y - 1, z) || grid.isSea(x, y, z)) return;
+        if (grid.isSea(x, y - 1, z) || grid.drainsToSea(x, y, z)) return;
         // An ocean not yet brought to the current level. Lakes a lowered sea left behind are not sea and do fill.
         if (grid.isSeaSurface(x, y - 1, z) && !SeaLevel.caughtUp(world, x >> 4, z >> 4)) return;
         BiomeGenBase biome = world.getBiomeGenForCoords(x, z);
