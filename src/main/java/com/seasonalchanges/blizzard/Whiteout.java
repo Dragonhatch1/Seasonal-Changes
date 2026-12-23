@@ -5,19 +5,26 @@ public final class Whiteout {
 
     /** Where fog starts in a full blizzard, as a share of where it ends. */
     private static final float FULL_START = 0.125F;
-    /** Fog left to someone fully sheltered who can still see daylight. */
+    /** Wind heard by someone fully sheltered who can still see daylight. */
     private static final float INDOORS = 0.15F;
+    /** Fog left to them: enough to white out the distance outside, while a room stays clear. */
+    private static final float INDOOR_FOG = 0.6F;
     /** Sky light from which a spot sees the whole storm. */
     private static final float OPEN_SKY_LIGHT = 8;
 
     private Whiteout() {}
 
     /**
-     * How much of the storm shows, from 0 to 1, for this much shelter and this much sky light (0 to 15). Nothing
-     * without sky light, so caves stay clear.
+     * How much of the storm reaches a player, from 0 to 1, for this much shelter and this much sky light (0 to 15).
+     * Nothing without sky light, so caves stay quiet.
      */
     public static float open(float shelter, int skyLight) {
         return Math.max(INDOORS, 1 - shelter) * Math.min(1, skyLight / OPEN_SKY_LIGHT);
+    }
+
+    /** As {@link #open}, but for the fog, which shelter thins far less, as the storm is still seen outside. */
+    public static float fog(float shelter, int skyLight) {
+        return Math.max(INDOOR_FOG, 1 - shelter) * Math.min(1, skyLight / OPEN_SKY_LIGHT);
     }
 
     /**

@@ -57,9 +57,11 @@ public class BlizzardClient {
     private float storm;
     private float target;
     private float stormStep;
-    /** How much of it this player sees, this tick and last, for drawing between ticks. */
+    /** How much of it reaches this player, for the sound of the wind. */
     private float strength;
-    private float lastStrength;
+    /** How thick its fog is for them, this tick and last, for drawing between ticks. */
+    private float fog;
+    private float lastFog;
     private float shelter;
     private boolean cold;
     private int skyLight;
@@ -94,8 +96,9 @@ public class BlizzardClient {
         int z = MathHelper.floor_double(player.posZ);
         ease(Blizzard.intensityAt(world, x, z));
 
-        lastStrength = strength;
-        if (storm <= 0 && strength <= 0) {
+        lastFog = fog;
+        // The fog is never thinner than the sound, so it is the last to clear.
+        if (storm <= 0 && fog <= 0) {
             stopSound();
             ticks = 0;
             return;
@@ -110,6 +113,7 @@ public class BlizzardClient {
         }
         float goal = cold ? storm * Whiteout.open(shelter, skyLight) : 0;
         strength = Whiteout.approach(strength, goal, EASE);
+        fog = Whiteout.approach(fog, cold ? storm * Whiteout.fog(shelter, skyLight) : 0, EASE);
 
         push(player);
         spawnSnow(minecraft, player);
@@ -129,7 +133,8 @@ public class BlizzardClient {
         storm = 0;
         target = 0;
         strength = 0;
-        lastStrength = 0;
+        fog = 0;
+        lastFog = 0;
         ticks = 0;
         soundWait = 0;
         stopSound();
@@ -263,7 +268,7 @@ public class BlizzardClient {
     }
 
     private float shown(double partialTicks) {
-        return lastStrength + (strength - lastStrength) * (float) partialTicks;
+        return lastFog + (fog - lastFog) * (float) partialTicks;
     }
 
     /** Draws the fog in. Vanilla does not send this underwater, in lava, in cloud fog or while blind. */

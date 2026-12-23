@@ -150,7 +150,7 @@ Expect some full meltwater blocks to freeze to ice in cold biomes. That is vanil
 
 ## 9. Visuals and sound (client)
 
-- **Local strength** = synced intensity x coldness of the player's column x exposure, eased over about 2 seconds so doorways and biome edges do not pop. Indoors, keep a little fog where there is sky light, and none deep underground.
+- **Local strength** = synced intensity x coldness of the player's column x exposure, eased over about 2 seconds so doorways and biome edges do not pop. Indoors, where there is sky light, the wind drops to 15% but the fog keeps 60%, so the storm is still seen outside; none deep underground.
 - **Fog:** at full strength, end at about 16 blocks and start at about 2. Only ever shorten the distance vanilla chose. Handle both sky (`fogMode < 0`) and terrain.
 - **Colour:** blend towards pale grey-white times current brightness.
 - **Particles:** our own `EntityFX`, blown along the wind, `noClip`, short-lived, removed when they pass below the column's precipitation height. Respect the particle setting and cap the live count.

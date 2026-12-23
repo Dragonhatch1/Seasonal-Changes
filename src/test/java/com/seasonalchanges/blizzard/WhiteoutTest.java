@@ -17,6 +17,15 @@ public class WhiteoutTest {
     }
 
     @Test
+    public void shelterThinsTheFogLessThanTheWind() {
+        assertEquals(1, Whiteout.fog(0, 15), EXACT);
+        assertEquals(0.6F, Whiteout.fog(0.5F, 15), EXACT);
+        assertEquals(0.6F, Whiteout.fog(1, 15), EXACT);
+        assertEquals(0.3F, Whiteout.fog(1, 4), EXACT);
+        assertEquals(0, Whiteout.fog(1, 0), EXACT);
+    }
+
+    @Test
     public void fogRunsFromVanillaToTheConfiguredDistance() {
         assertEquals(192, Whiteout.fogEnd(192, 16, 0), EXACT);
         assertEquals(16, Whiteout.fogEnd(192, 16, 1), EXACT);
