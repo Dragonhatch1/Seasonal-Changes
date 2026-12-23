@@ -83,10 +83,13 @@ public class SlideTest {
 
         /** A patch of deep snow near the top, set moving east. */
         Slide avalanche() {
+            return avalanche(new Slide(this, 12000));
+        }
+
+        Slide avalanche(Slide slide) {
             for (int x = 2; x < 10; x++) {
                 for (int z = 28; z < 36; z++) depth[x][z] = 16;
             }
-            Slide slide = new Slide(this, 12000);
             for (int x = 2; x < 10; x++) {
                 for (int z = 28; z < 36; z++) slide.release(x, z, 15, 1, 0);
             }
@@ -116,6 +119,53 @@ public class SlideTest {
         }
         assertTrue("snow reaches the flat: " + below, below > slide.pickedUp() / 2);
         for (int z = 0; z < Field.SIZE; z++) assertEquals(0, field.depth[Field.SIZE - 1][z]);
+    }
+
+    @Test
+    public void scoursTheSnowInAndBesideItsPath() {
+        Field field = Field.slope(30);
+        for (int x = 10; x < 24; x++) {
+            for (int z = 0; z < Field.SIZE; z++) field.depth[x][z] = 8;
+        }
+        Slide slide = field.avalanche();
+        int released = slide.pickedUp();
+        run(field, slide, field.total() + slide.moving(), 1000);
+        assertTrue("grew from " + released + " to " + slide.pickedUp(), slide.pickedUp() > released * 2);
+        // Beyond the eight columns that were released.
+        assertEquals(1, field.depth[14][27]);
+        assertEquals(1, field.depth[14][36]);
+    }
+
+    /** Layers lying on the slope below the released patch, where nothing comes to rest of itself. */
+    private static int onTheSlope(Field field) {
+        int layers = 0;
+        for (int x = 12; x < 25; x++) {
+            for (int z = 0; z < Field.SIZE; z++) layers += field.depth[x][z];
+        }
+        return layers;
+    }
+
+    @Test
+    public void leavesPatchesOnceItStopsGathering() {
+        Field plain = Field.slope(30);
+        Slide without = plain.avalanche();
+        run(plain, without, plain.total() + without.moving(), 1000);
+
+        Field patchy = Field.slope(30);
+        Slide with = patchy.avalanche(new Slide(patchy, 12000, 3, 0.3F, 4, 1));
+        run(patchy, with, patchy.total() + with.moving(), 1000);
+        assertTrue("patches on the slope", onTheSlope(patchy) > onTheSlope(plain) + 50);
+    }
+
+    @Test
+    public void patchesDoNotDependOnHowTheStepsAreSplit() {
+        Field whole = Field.slope(30);
+        Field split = Field.slope(30);
+        Slide first = whole.avalanche(new Slide(whole, 12000, 3, 0.3F, 4, 1));
+        Slide second = split.avalanche(new Slide(split, 12000, 3, 0.3F, 4, 1));
+        run(whole, first, whole.total() + first.moving(), 100000);
+        run(split, second, split.total() + second.moving(), 3);
+        for (int x = 0; x < Field.SIZE; x++) assertArrayEquals(whole.depth[x], split.depth[x]);
     }
 
     @Test

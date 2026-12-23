@@ -27,12 +27,13 @@ final class Slide {
     private static final int LAYERS = 8;
     private static final int[][] DIRECTIONS = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 },
         { 0, -1 }, { 1, -1 } };
-    private static final float FRICTION = 0.6F;
+    private static final float FRICTION = 0.45F;
     private static final float MAX_ENERGY = 20;
     /** Snow is picked up where the ground falls this far over this many blocks ahead. */
-    private static final int PICKUP_DROP = 3;
+    private static final int PICKUP_DROP = 2;
     private static final int PICKUP_LOOK = 8;
-    private static final int PICKUP_LAYERS = 2;
+    /** How far above or below a column the ones beside it may be, in blocks, to be scoured with it. */
+    private static final int SAME_SLOPE = 2;
     /** How far up energy carries snow straight ahead, in layers. */
     private static final int CLIMB = LAYERS;
     private static final int TARGETS = 3;
@@ -78,6 +79,13 @@ final class Slide {
 
     private final SnowGround ground;
     private final int maxMass;
+    /** Steps during which the slide picks snow up. After them it drops patches instead. */
+    private final int gatherSteps;
+    /** Chance that a column drops a patch in a step, and the most layers in one. */
+    private final float patchChance;
+    private final int patchLayers;
+    /** Makes each slide's patches its own. */
+    private final long seed;
 
     /** Columns holding moving snow: in a step, those that have not moved yet. */
     private final Map<Long, Flow> current = new LinkedHashMap<Long, Flow>();
@@ -96,9 +104,18 @@ final class Slide {
     private int swallowed;
     private int destroyed;
 
+    /** A slide that gathers for as long as it runs. */
     Slide(SnowGround ground, int maxMass) {
+        this(ground, maxMass, MAX_STEPS, 0, 1, 0);
+    }
+
+    Slide(SnowGround ground, int maxMass, int gatherSteps, float patchChance, int patchLayers, long seed) {
         this.ground = ground;
         this.maxMass = maxMass;
+        this.gatherSteps = gatherSteps;
+        this.patchChance = patchChance;
+        this.patchLayers = patchLayers;
+        this.seed = seed;
     }
 
     /** Takes up to this much resting snow from a column and sets it moving. Only before the first step. */
@@ -236,7 +253,12 @@ final class Slide {
             return;
         }
         int ahead = sector(flow.directionX, flow.directionZ);
-        pickUp(flow, here, ahead);
+        if (steps < gatherSteps) {
+            pickUp(flow, here, ahead);
+        } else {
+            shed(flow);
+            if (flow.mass == 0) return;
+        }
 
         List<Target> targets = targets(flow, here, ahead);
         boolean falls = false;
@@ -277,6 +299,28 @@ final class Slide {
         }
     }
 
+    /**
+     * Now and then leaves some of the moving snow behind. Patches are not slumped, or a slope would pass them all
+     * downhill.
+     */
+    private void shed(Flow flow) {
+        // Worked out from the place and the step, so that how a step is split over ticks changes nothing.
+        long roll = mix(seed + mix(key(flow.x, flow.z)) + steps);
+        if ((roll >>> 40) >= patchChance * (1 << 24)) return;
+        int wanted = Math.min(flow.mass, 1 + (int) ((roll & 0xFFFF) % patchLayers));
+        int given = ground.give(flow.x, flow.z, wanted);
+        flow.mass -= given;
+        moving -= given;
+        laid += given;
+    }
+
+    /** Scrambles a number, as SplittableRandom does. */
+    private static long mix(long value) {
+        value = (value ^ (value >>> 30)) * 0xBF58476D1CE4E5B9L;
+        value = (value ^ (value >>> 27)) * 0x94D049BB133111EBL;
+        return value ^ (value >>> 31);
+    }
+
     private void pickUp(Flow flow, int here, int ahead) {
         int[] step = DIRECTIONS[ahead];
         float length = (float) Math.sqrt(step[0] * step[0] + step[1] * step[1]);
@@ -284,9 +328,22 @@ final class Slide {
             flow.x + Math.round(step[0] / length * PICKUP_LOOK),
             flow.z + Math.round(step[1] / length * PICKUP_LOOK));
         if (far == SnowGround.WALL || here - far < PICKUP_DROP) return;
-        int wanted = Math.min(PICKUP_LAYERS, Math.min(ground.snow(flow.x, flow.z) - 1, maxMass - pickedUp));
+        scour(flow, flow.x, flow.z);
+        // The snow to either side goes too, but not off a roof or out of a hollow.
+        for (int turn = 2; turn <= 6; turn += 4) {
+            int[] side = DIRECTIONS[(ahead + turn) % 8];
+            int x = flow.x + side[0];
+            int z = flow.z + side[1];
+            int there = ground.ground(x, z);
+            if (there != SnowGround.WALL && Math.abs(there - here) <= SAME_SLOPE) scour(flow, x, z);
+        }
+    }
+
+    /** Sets all but one layer of a column's resting snow moving with this flow. */
+    private void scour(Flow flow, int x, int z) {
+        int wanted = Math.min(ground.snow(x, z) - 1, maxMass - pickedUp);
         if (wanted <= 0) return;
-        int taken = ground.take(flow.x, flow.z, wanted);
+        int taken = ground.take(x, z, wanted);
         flow.mass += taken;
         pickedUp += taken;
         moving += taken;

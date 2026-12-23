@@ -65,9 +65,12 @@ public final class Config {
     public static int avalanchePlayerChancePercent = 8;
     public static boolean avalancheExplosions = true;
     public static int avalancheWarningTicks = 30;
-    public static int avalancheMaxReleaseColumns = 400;
-    public static int avalancheMaxMass = 12000;
-    public static int avalancheMaxDebrisLayers = 32;
+    public static int avalancheMaxReleaseColumns = 1500;
+    public static int avalancheMaxMass = 30000;
+    public static int avalancheMaxDebrisLayers = 48;
+    public static int avalancheGatherSeconds = 6;
+    public static int avalanchePatchChancePercent = 15;
+    public static int avalanchePatchMaxLayers = 4;
     public static int avalancheBudgetMillis = 3;
     public static boolean avalancheDamage = true;
     public static int avalancheBuriedSecondsToFreeze = 30;
@@ -398,6 +401,22 @@ public final class Config {
             8,
             160,
             "Most snow layers an avalanche piles on one column. 8 layers are one block.");
+        avalancheGatherSeconds = configuration.getInt(
+            "gatherSeconds",
+            "avalanche",
+            avalancheGatherSeconds,
+            0,
+            40,
+            "Seconds an avalanche picks snow up for, at full speed. After that it drops patches of it on the way down.");
+        avalanchePatchChancePercent = configuration.getInt(
+            "patchChancePercent",
+            "avalanche",
+            avalanchePatchChancePercent,
+            0,
+            100,
+            "Once an avalanche has stopped gathering, the chance that each moving column leaves a patch in a step. 0 leaves none.");
+        avalanchePatchMaxLayers = configuration
+            .getInt("patchMaxLayers", "avalanche", avalanchePatchMaxLayers, 1, 8, "Most snow layers in one patch.");
         avalancheBudgetMillis = configuration.getInt(
             "budgetMillis",
             "avalanche",

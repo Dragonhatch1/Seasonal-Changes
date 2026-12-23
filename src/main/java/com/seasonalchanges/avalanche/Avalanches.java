@@ -26,6 +26,8 @@ public class Avalanches {
     private static final int SAMPLE = 3;
     /** The score a column needs to be part of a release. */
     static final float UNSTABLE = 0.25F;
+    /** The score at which the break spreads on from a column that has given way. */
+    private static final float SPREADS = 0.15F;
     private static final int MIN_COLUMNS = 30;
     private static final int MAX_SLIDES = 3;
     private static final int APART = 32;
@@ -36,6 +38,8 @@ public class Avalanches {
     /** Ticks between telling clients where a front is, and how near a player must be to be told. */
     private static final int TELL_TICKS = 4;
     private static final int HEARING = 128;
+    /** Steps in a second at full speed, by which the gathering time is counted. */
+    private static final int STEPS_A_SECOND = 20 / STEP_TICKS;
     /** Columns moved between looks at the clock. */
     private static final int BATCH = 16;
 
@@ -217,7 +221,7 @@ public class Avalanches {
         }
     }
 
-    /** The unstable columns connected to this one, nearest first. */
+    /** The columns that give way with this one, nearest first: none unless it is unstable itself. */
     private static List<Column> unstable(SnowGround ground, int startX, int startZ) {
         List<Column> found = new ArrayList<Column>();
         Set<Long> seen = new HashSet<Long>();
@@ -228,7 +232,7 @@ public class Avalanches {
         while (!open.isEmpty() && found.size() < Config.avalancheMaxReleaseColumns) {
             int[] at = open.poll();
             SlopeRisk.Risk risk = SlopeRisk.assess(ground, at[0], at[1]);
-            if (risk.score < UNSTABLE) continue;
+            if (risk.score < (found.isEmpty() ? UNSTABLE : SPREADS)) continue;
             found.add(new Column(at[0], at[1], risk));
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
@@ -246,7 +250,13 @@ public class Avalanches {
         List<Column> columns = unstable(ground, from.x, from.z);
         if (columns.size() < MIN_COLUMNS) return;
 
-        Slide slide = new Slide(ground, Config.avalancheMaxMass);
+        Slide slide = new Slide(
+            ground,
+            Config.avalancheMaxMass,
+            Config.avalancheGatherSeconds * STEPS_A_SECOND,
+            Config.avalanchePatchChancePercent / 100F,
+            Config.avalanchePatchMaxLayers,
+            from.world.rand.nextLong());
         for (Column column : columns) {
             // One layer stays, so the slope stays white and too thin to slide again soon.
             int layers = ground.snow(column.x, column.z) - 1;
