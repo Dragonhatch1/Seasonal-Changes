@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +80,8 @@ final class Slide {
 
     private final SnowGround ground;
     private final int maxMass;
+    /** Most layers this slide piles on one column, whatever snow was there before. */
+    private final int maxDebris;
     /** Steps during which the slide picks snow up. After them it drops patches instead. */
     private final int gatherSteps;
     /** Chance that a column drops a patch in a step, and the most layers in one. */
@@ -97,6 +100,10 @@ final class Slide {
 
     /** Snow this slide has laid in each column during this step, which is what may slump from it. */
     private final Map<Long, int[]> laidNow = new LinkedHashMap<Long, int[]>();
+    /**
+     * Snow this slide has laid in each column less what it took, which is what the cap counts. Below 0 where dug out.
+     */
+    private final Map<Long, Integer> debris = new HashMap<Long, Integer>();
 
     private int pickedUp;
     private int moving;
@@ -104,14 +111,16 @@ final class Slide {
     private int swallowed;
     private int destroyed;
 
-    /** A slide that gathers for as long as it runs. */
+    /** A slide that gathers for as long as it runs, and piles as high as the ground lets it. */
     Slide(SnowGround ground, int maxMass) {
-        this(ground, maxMass, MAX_STEPS, 0, 1, 0);
+        this(ground, maxMass, Integer.MAX_VALUE, MAX_STEPS, 0, 1, 0);
     }
 
-    Slide(SnowGround ground, int maxMass, int gatherSteps, float patchChance, int patchLayers, long seed) {
+    Slide(SnowGround ground, int maxMass, int maxDebris, int gatherSteps, float patchChance, int patchLayers,
+        long seed) {
         this.ground = ground;
         this.maxMass = maxMass;
+        this.maxDebris = maxDebris;
         this.gatherSteps = gatherSteps;
         this.patchChance = patchChance;
         this.patchLayers = patchLayers;
@@ -120,7 +129,7 @@ final class Slide {
 
     /** Takes up to this much resting snow from a column and sets it moving. Only before the first step. */
     int release(int x, int z, int layers, int directionX, int directionZ) {
-        int taken = ground.take(x, z, Math.min(layers, maxMass - pickedUp));
+        int taken = lift(x, z, Math.min(layers, maxMass - pickedUp));
         if (taken <= 0) return 0;
         pickedUp += taken;
         moving += taken;
@@ -308,7 +317,7 @@ final class Slide {
         long roll = mix(seed + mix(key(flow.x, flow.z)) + steps);
         if ((roll >>> 40) >= patchChance * (1 << 24)) return;
         int wanted = Math.min(flow.mass, 1 + (int) ((roll & 0xFFFF) % patchLayers));
-        int given = ground.give(flow.x, flow.z, wanted);
+        int given = lay(flow.x, flow.z, wanted);
         flow.mass -= given;
         moving -= given;
         laid += given;
@@ -343,7 +352,7 @@ final class Slide {
     private void scour(Flow flow, int x, int z) {
         int wanted = Math.min(ground.snow(x, z) - 1, maxMass - pickedUp);
         if (wanted <= 0) return;
-        int taken = ground.take(x, z, wanted);
+        int taken = lift(x, z, wanted);
         flow.mass += taken;
         pickedUp += taken;
         moving += taken;
@@ -351,6 +360,7 @@ final class Slide {
 
     /** The best few neighbours this column can flow to, best first. */
     private List<Target> targets(Flow flow, int here, int ahead) {
+        long resting = resting(flow.x, flow.z, here);
         long height = surface(flow.x, flow.z, here);
         List<Target> targets = new ArrayList<Target>(8);
         for (int direction = 0; direction < DIRECTIONS.length; direction++) {
@@ -362,15 +372,15 @@ final class Slide {
             int there = ground.ground(x, z);
             if (there == SnowGround.WALL) continue;
 
+            // Moving snow only makes a way less good, never blocks it: it is on its way too, and is joined there. Deep
+            // snow would otherwise be held up by the snow below it and come to rest where it started.
+            long fall = resting - resting(x, z, there);
             long below = height - surface(x, z, there);
-            float weight = below;
-            if (turn == 0) {
-                if (flow.energy > 0 && below >= -CLIMB) weight = Math.max(1, below);
-                weight *= 2;
-            } else if (turn == 1 || turn == 7) {
-                weight *= 1.5F;
-            }
-            if (weight <= 0) continue;
+            boolean open = fall > 0 || below > 0 || turn == 0 && flow.energy > 0 && fall >= -CLIMB;
+            if (!open) continue;
+            float weight = Math.max(1, below);
+            if (turn == 0) weight *= 2;
+            else if (turn == 1 || turn == 7) weight *= 1.5F;
 
             Target target = new Target();
             target.x = x;
@@ -390,10 +400,15 @@ final class Slide {
         return targets.size() > TARGETS ? targets.subList(0, TARGETS) : targets;
     }
 
+    /** The top of the resting snow on a column, in layers. */
+    private long resting(int x, int z, int height) {
+        return (long) height * LAYERS + ground.snow(x, z);
+    }
+
     /** The top of everything on a column, in layers: ground, resting snow and moving snow. */
     private long surface(int x, int z, int height) {
         long key = key(x, z);
-        long surface = (long) height * LAYERS + ground.snow(x, z);
+        long surface = resting(x, z, height);
         Flow waiting = current.get(key);
         if (waiting != null) surface += waiting.mass;
         Flow arrived = next.get(key);
@@ -413,7 +428,7 @@ final class Slide {
                 swallowed += mass;
                 return;
             }
-            int given = ground.give(x, z, mass);
+            int given = lay(x, z, mass);
             note(x, z, given);
             mass -= given;
             if (mass == 0) return;
@@ -440,6 +455,25 @@ final class Slide {
             z = nextZ;
         }
         destroyed += mass;
+    }
+
+    /** Lays up to this many layers on a column, within the cap. Returns how many were really laid. */
+    private int lay(int x, int z, int layers) {
+        Long key = key(x, z);
+        Integer before = debris.get(key);
+        int there = before == null ? 0 : before;
+        int given = ground.give(x, z, (int) Math.min(layers, (long) maxDebris - there));
+        if (given > 0) debris.put(key, there + given);
+        return given;
+    }
+
+    /** Takes up to this many layers off a column, which leaves room to lay as many again. */
+    private int lift(int x, int z, int layers) {
+        int taken = ground.take(x, z, layers);
+        Long key = key(x, z);
+        Integer before = debris.get(key);
+        if (taken > 0) debris.put(key, (before == null ? 0 : before) - taken);
+        return taken;
     }
 
     private void note(int x, int z, int given) {
@@ -490,10 +524,10 @@ final class Slide {
 
         // Only what this slide put here: snow that already lay there stays.
         int wanted = (int) Math.min(column[2], (top - lowest) / 2);
-        int taken = ground.take(x, z, wanted);
+        int taken = lift(x, z, wanted);
         if (taken <= 0) return;
-        int given = ground.give(toX, toZ, taken);
-        int back = given < taken ? ground.give(x, z, taken - given) : 0;
+        int given = lay(toX, toZ, taken);
+        int back = given < taken ? lay(x, z, taken - given) : 0;
         int lost = taken - given - back;
         laid -= lost;
         destroyed += lost;
