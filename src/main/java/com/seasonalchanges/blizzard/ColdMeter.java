@@ -14,9 +14,10 @@ public final class ColdMeter {
 
     /** What each piece of leather armour takes off the gain. A full set leaves a fifth. */
     private static final float LEATHER = 0.2F;
-    /** Lost each second out of the cold, and beside a fire. */
+    /** Lost each second out of the cold, beside a fire, and beside a fire while the storm still reaches the player. */
     private static final float WARMING = 2;
     private static final float WARMING_BY_HEAT = 10;
+    private static final float WARMING_BY_HEAT_IN_STORM = 1.5F;
     /** Sky light from which a spot feels the whole storm. */
     private static final float OPEN_SKY_LIGHT = 8;
 
@@ -36,9 +37,15 @@ public final class ColdMeter {
         return MAX / secondsToFreeze * intensity * exposure * armour * (wet ? 2 : 1);
     }
 
-    /** The meter a second later: up by the gain, or falling when there is none. */
+    /**
+     * The meter a second later: up by the gain, or falling when there is none. In the storm, heat is weighed against
+     * the
+     * gain, so a big enough gain still freezes a player beside a fire.
+     */
     static float next(float meter, float gain, boolean nearHeat) {
-        float change = gain > 0 ? gain : -(nearHeat ? WARMING_BY_HEAT : WARMING);
+        float change;
+        if (gain > 0) change = nearHeat ? gain - WARMING_BY_HEAT_IN_STORM : gain;
+        else change = -(nearHeat ? WARMING_BY_HEAT : WARMING);
         return Math.max(0, Math.min(MAX, meter + change));
     }
 }

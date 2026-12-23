@@ -135,7 +135,7 @@ Expect some full meltwater blocks to freeze to ice in cold biomes. That is vanil
 - Rises with intensity x exposure, only where it is cold. At full exposure with no armour, reaches 100 in about 90 seconds.
 - Each leather piece cuts the gain by 20%, so a full set slows it but does not make you immune.
 - Being wet doubles the gain.
-- Falls when sheltered, faster near heat.
+- Falls at 2 a second when sheltered, 10 near heat. In the storm, heat takes 1.5 a second off the gain, so a gain above that (wet, little armour) still rises.
 - **Heat:** fire, lava or a lit furnace within 4 blocks. Torches do not count. Only scan if saved block light at the player is 8 or more, and at most every 40 ticks.
 
 | Meter | Effect |

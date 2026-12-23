@@ -96,7 +96,7 @@ public class ColdExposure {
 
         // Looked for only when it matters, and less often than the rest.
         if (data.getInteger(TICKS) % HEAT_TICKS == 0) {
-            data.setBoolean(NEAR_HEAT, meter > 0 && nearHeat(world, x, y, z));
+            data.setBoolean(NEAR_HEAT, (meter > 0 || gain > 0) && nearHeat(world, x, y, z));
         }
         return ColdMeter.next(meter, gain, data.getBoolean(NEAR_HEAT));
     }

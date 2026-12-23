@@ -32,7 +32,14 @@ public class ColdMeterTest {
         assertEquals(48, ColdMeter.next(50, 0, false), EXACT);
         assertEquals(40, ColdMeter.next(50, 0, true), EXACT);
         assertEquals(0, ColdMeter.next(1, 0, true), EXACT);
-        assertEquals(51, ColdMeter.next(50, 1, true), EXACT);
+        assertEquals(51, ColdMeter.next(50, 1, false), EXACT);
+    }
+
+    @Test
+    public void aFireIsWeighedAgainstTheStorm() {
+        assertEquals(49.5F, ColdMeter.next(50, 1, true), EXACT);
+        assertEquals(51.5F, ColdMeter.next(50, 3, true), EXACT);
+        assertEquals(0, ColdMeter.next(0, 1, true), EXACT);
     }
 
     @Test
