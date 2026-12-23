@@ -207,6 +207,8 @@ public class BlizzardClient {
         int setting = minecraft.gameSettings.particleSetting;
         float share = setting == 0 ? 1 : setting == 1 ? 0.5F : 0;
         int count = Math.round(storm * share * Config.blizzardSnowflakes / SnowflakeFX.MEAN_LIFE);
+        // Vanilla drops the oldest particles past its limit, so make room for an avalanche's powder.
+        if (AvalancheClient.cloudNear()) count /= 2;
         if (count <= 0) return;
 
         double windX = Math.cos(BlizzardView.windAngle) * FLAKE_SPEED;

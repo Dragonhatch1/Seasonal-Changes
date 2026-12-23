@@ -12,6 +12,8 @@ import net.minecraft.world.storage.WorldInfo;
 
 import com.seasonalchanges.Config;
 import com.seasonalchanges.Season;
+import com.seasonalchanges.avalanche.AvalancheMessage;
+import com.seasonalchanges.avalanche.CarriedMessage;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -103,6 +105,8 @@ public class Blizzard {
         network = NetworkRegistry.INSTANCE.newSimpleChannel("seasonalchanges");
         network.registerMessage(BlizzardMessage.Handler.class, BlizzardMessage.class, 0, Side.CLIENT);
         network.registerMessage(ColdMessage.Handler.class, ColdMessage.class, 1, Side.CLIENT);
+        network.registerMessage(CarriedMessage.Handler.class, CarriedMessage.class, 2, Side.CLIENT);
+        network.registerMessage(AvalancheMessage.Handler.class, AvalancheMessage.class, 3, Side.CLIENT);
     }
 
     /**
@@ -156,7 +160,8 @@ public class Blizzard {
         sync(data);
     }
 
-    static void send(IMessage message, EntityPlayerMP player) {
+    /** Sends on the mod's channel, which other parts of the mod share. */
+    public static void send(IMessage message, EntityPlayerMP player) {
         network.sendTo(message, player);
     }
 

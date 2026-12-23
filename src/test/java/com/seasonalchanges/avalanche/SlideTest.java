@@ -1,0 +1,225 @@
+package com.seasonalchanges.avalanche;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Random;
+
+import org.junit.Test;
+
+public class SlideTest {
+
+    /** A square of ground, walled all round as unloaded chunks would be. */
+    private static class Field implements SnowGround {
+
+        static final int SIZE = 64;
+        final int[][] height = new int[SIZE][SIZE];
+        final int[][] depth = new int[SIZE][SIZE];
+        final boolean[][] bare = new boolean[SIZE][SIZE];
+        final boolean[][] water = new boolean[SIZE][SIZE];
+        int cap = 32;
+
+        private static boolean inside(int x, int z) {
+            return x >= 0 && z >= 0 && x < SIZE && z < SIZE;
+        }
+
+        @Override
+        public int ground(int x, int z) {
+            return inside(x, z) ? height[x][z] : WALL;
+        }
+
+        @Override
+        public int snow(int x, int z) {
+            return inside(x, z) ? depth[x][z] : 0;
+        }
+
+        @Override
+        public boolean holds(int x, int z) {
+            return inside(x, z) && !bare[x][z] && !water[x][z];
+        }
+
+        @Override
+        public boolean swallows(int x, int z) {
+            return inside(x, z) && water[x][z];
+        }
+
+        @Override
+        public int trunksNear(int x, int z, int radius) {
+            return 0;
+        }
+
+        @Override
+        public int take(int x, int z, int layers) {
+            assertTrue("write to an unloaded column", inside(x, z));
+            int taken = Math.max(0, Math.min(layers, depth[x][z]));
+            depth[x][z] -= taken;
+            return taken;
+        }
+
+        @Override
+        public int give(int x, int z, int layers) {
+            assertTrue("write to an unloaded column", inside(x, z));
+            if (!holds(x, z)) return 0;
+            int given = Math.max(0, Math.min(layers, cap - depth[x][z]));
+            depth[x][z] += given;
+            return given;
+        }
+
+        int total() {
+            int total = 0;
+            for (int[] row : depth) for (int layers : row) total += layers;
+            return total;
+        }
+
+        /** Falls one block a block eastwards until x = foot, then lies flat at 40. */
+        static Field slope(int foot) {
+            Field field = new Field();
+            for (int x = 0; x < SIZE; x++) {
+                for (int z = 0; z < SIZE; z++) field.height[x][z] = 40 + Math.max(0, foot - x);
+            }
+            return field;
+        }
+
+        /** A patch of deep snow near the top, set moving east. */
+        Slide avalanche() {
+            for (int x = 2; x < 10; x++) {
+                for (int z = 28; z < 36; z++) depth[x][z] = 16;
+            }
+            Slide slide = new Slide(this, 12000);
+            for (int x = 2; x < 10; x++) {
+                for (int z = 28; z < 36; z++) slide.release(x, z, 15, 1, 0);
+            }
+            return slide;
+        }
+    }
+
+    /** Runs a slide to its end, checking at every step that no snow appears or vanishes. */
+    private static void run(Field field, Slide slide, int total, int columnsAtATime) {
+        for (int guard = 0; !slide.done(); guard++) {
+            assertTrue("the slide never ends", guard < 1000000);
+            slide.advance(columnsAtATime);
+            assertEquals(total, field.total() + slide.moving() + slide.swallowed() + slide.destroyed());
+            assertEquals(slide.pickedUp(), slide.moving() + slide.laid() + slide.swallowed() + slide.destroyed());
+        }
+    }
+
+    @Test
+    public void runsDownASlopeAndStopsOnTheFlat() {
+        Field field = Field.slope(20);
+        Slide slide = field.avalanche();
+        int total = field.total() + slide.moving();
+        run(field, slide, total, 1000);
+        int below = 0;
+        for (int x = 20; x < Field.SIZE; x++) {
+            for (int z = 0; z < Field.SIZE; z++) below += field.depth[x][z];
+        }
+        assertTrue("snow reaches the flat: " + below, below > slide.pickedUp() / 2);
+        for (int z = 0; z < Field.SIZE; z++) assertEquals(0, field.depth[Field.SIZE - 1][z]);
+    }
+
+    @Test
+    public void stopsAtATallWall() {
+        Field field = Field.slope(20);
+        for (int z = 0; z < Field.SIZE; z++) field.height[24][z] = 100;
+        Slide slide = field.avalanche();
+        run(field, slide, field.total() + slide.moving(), 1000);
+        for (int x = 24; x < Field.SIZE; x++) {
+            for (int z = 0; z < Field.SIZE; z++) assertEquals(0, field.depth[x][z]);
+        }
+    }
+
+    @Test
+    public void flowsRoundASmallHouse() {
+        Field field = Field.slope(20);
+        for (int x = 22; x < 27; x++) {
+            for (int z = 30; z < 34; z++) field.height[x][z] = 60;
+        }
+        Slide slide = field.avalanche();
+        run(field, slide, field.total() + slide.moving(), 1000);
+        int beside = 0;
+        for (int x = 22; x < 27; x++) {
+            for (int z = 30; z < 34; z++) assertEquals("snow on the house", 0, field.depth[x][z]);
+            beside += field.depth[x][29] + field.depth[x][34];
+        }
+        assertTrue("snow against the walls", beside > 0);
+    }
+
+    @Test
+    public void goesOverAWallOnceThePileReachesTheTop() {
+        Field field = Field.slope(20);
+        for (int z = 0; z < Field.SIZE; z++) field.height[22][z] = 42;
+        Slide slide = field.avalanche();
+        run(field, slide, field.total() + slide.moving(), 1000);
+        int beyond = 0;
+        for (int x = 23; x < Field.SIZE; x++) {
+            for (int z = 0; z < Field.SIZE; z++) beyond += field.depth[x][z];
+        }
+        assertTrue(beyond > 0);
+    }
+
+    @Test
+    public void columnsThatDoNotHoldSnowStayEmpty() {
+        Field field = Field.slope(20);
+        for (int x = 20; x < 30; x++) {
+            for (int z = 0; z < Field.SIZE; z += 2) field.bare[x][z] = true;
+        }
+        Slide slide = field.avalanche();
+        run(field, slide, field.total() + slide.moving(), 1000);
+        for (int x = 20; x < 30; x++) {
+            for (int z = 0; z < Field.SIZE; z += 2) assertEquals(0, field.depth[x][z]);
+        }
+    }
+
+    @Test
+    public void waterSwallowsSnow() {
+        Field field = Field.slope(20);
+        for (int x = 20; x < Field.SIZE; x++) {
+            for (int z = 0; z < Field.SIZE; z++) field.water[x][z] = true;
+        }
+        Slide slide = field.avalanche();
+        run(field, slide, field.total() + slide.moving(), 1000);
+        assertTrue(slide.swallowed() > 0);
+    }
+
+    @Test
+    public void conservesSnowOnRoughGround() {
+        for (int seed = 0; seed < 20; seed++) {
+            Random random = new Random(seed);
+            Field field = Field.slope(40);
+            for (int x = 0; x < Field.SIZE; x++) {
+                for (int z = 0; z < Field.SIZE; z++) {
+                    field.height[x][z] += random.nextInt(4);
+                    field.depth[x][z] = random.nextInt(12);
+                    field.bare[x][z] = random.nextInt(10) == 0;
+                    field.water[x][z] = random.nextInt(20) == 0;
+                }
+            }
+            field.cap = 16;
+            Slide slide = field.avalanche();
+            run(field, slide, field.total() + slide.moving(), 7);
+        }
+    }
+
+    @Test
+    public void theResultDoesNotDependOnHowTheStepsAreSplit() {
+        Field whole = Field.slope(20);
+        Field split = Field.slope(20);
+        Slide first = whole.avalanche();
+        Slide second = split.avalanche();
+        run(whole, first, whole.total() + first.moving(), 100000);
+        run(split, second, split.total() + second.moving(), 3);
+        for (int x = 0; x < Field.SIZE; x++) assertArrayEquals(whole.depth[x], split.depth[x]);
+    }
+
+    @Test
+    public void settlingMidSlideLosesNothing() {
+        Field field = Field.slope(20);
+        Slide slide = field.avalanche();
+        int total = field.total() + slide.moving();
+        for (int i = 0; i < 100; i++) slide.advance(1);
+        slide.settle();
+        assertTrue(slide.done());
+        assertEquals(total, field.total() + slide.swallowed() + slide.destroyed());
+    }
+}

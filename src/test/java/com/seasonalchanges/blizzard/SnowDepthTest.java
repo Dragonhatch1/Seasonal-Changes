@@ -16,12 +16,28 @@ public class SnowDepthTest {
 
     @Test
     public void readsTheGroundAlongTheWind() {
-        assertEquals(Kind.OPEN, SnowDepth.kind(64, 64, 64, false));
-        assertEquals(Kind.OPEN, SnowDepth.kind(64, 64, 60, false));
-        assertEquals(Kind.DRIFT, SnowDepth.kind(64, 65, 64, false));
-        assertEquals(Kind.DRIFT, SnowDepth.kind(64, 60, 70, false));
-        assertEquals(Kind.EXPOSED, SnowDepth.kind(64, 63, 60, false));
-        assertEquals(Kind.LEAVES, SnowDepth.kind(64, 70, 70, true));
+        assertEquals(Kind.OPEN, SnowDepth.kind(64, 64, 64, 64, false));
+        assertEquals(Kind.OPEN, SnowDepth.kind(64, 64, 60, 63, false));
+        assertEquals(Kind.DRIFT, SnowDepth.kind(64, 65, 64, 64, false));
+        assertEquals(Kind.EXPOSED, SnowDepth.kind(64, 63, 60, 63, false));
+        assertEquals(Kind.LEAVES, SnowDepth.kind(64, 70, 70, 70, true));
+    }
+
+    @Test
+    public void slopesFacingTheWindGatherLessThanWalls() {
+        // Rising gently downwind, then as a wall right beside the column.
+        assertEquals(Kind.WINDWARD, SnowDepth.kind(64, 60, 70, 65, false));
+        assertEquals(Kind.WINDWARD, SnowDepth.kind(64, 64, 70, 64, false));
+        assertEquals(Kind.DRIFT, SnowDepth.kind(64, 60, 70, 66, false));
+        // Sheltered from the wind wins, whatever lies downwind.
+        assertEquals(Kind.DRIFT, SnowDepth.kind(64, 65, 70, 65, false));
+    }
+
+    @Test
+    public void windwardGroundGainsAsOpenGroundDoes() {
+        assertEquals(1, change(Kind.WINDWARD, 0, 0, 16, 0));
+        assertEquals(0, change(Kind.WINDWARD, 8, 8, 16, 0));
+        assertEquals(0, change(Kind.WINDWARD, 4, 1, 16, 0));
     }
 
     @Test

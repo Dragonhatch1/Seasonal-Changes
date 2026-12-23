@@ -11,8 +11,10 @@ public final class SnowDepth {
     public enum Kind {
         /** Flat, open ground. */
         OPEN,
-        /** Against or behind something higher, where snow piles up. */
+        /** Behind something higher, or against a wall, where snow piles up. */
         DRIFT,
+        /** On a slope facing the wind, which gathers no more than open ground. */
+        WINDWARD,
         /** Higher than the ground on both sides, where the wind scours it. */
         EXPOSED,
         /** On leaves, which hold only a dusting. */
@@ -33,6 +35,9 @@ public final class SnowDepth {
     private static final int LAYERS = 8;
     /** Snow this deep stops the wind: more than half a block. */
     private static final int WINDBREAK_LAYERS = 5;
+
+    /** A rise this high right downwind is a wall, not a slope. */
+    private static final int WALL_RISE = 2;
 
     /** Most a column may stand above its shallowest neighbour, so that no spikes form. */
     static final int MAX_STEP = 3;
@@ -74,11 +79,14 @@ public final class SnowDepth {
     }
 
     /**
-     * The kind of column, from its ground height and the highest ground a few blocks upwind and downwind of it.
+     * The kind of column, from its ground height, the highest ground a few blocks upwind and downwind of it, and the
+     * ground right beside it downwind. Slopes sheltered from the wind load deeper than those facing it.
      */
-    public static Kind kind(int ground, int upwindHighest, int downwindHighest, boolean onLeaves) {
+    public static Kind kind(int ground, int upwindHighest, int downwindHighest, int downwindBeside, boolean onLeaves) {
         if (onLeaves) return Kind.LEAVES;
-        if (upwindHighest > ground || downwindHighest > ground) return Kind.DRIFT;
+        if (upwindHighest > ground) return Kind.DRIFT;
+        // Snow still piles against a wall that faces the wind.
+        if (downwindHighest > ground) return downwindBeside - ground >= WALL_RISE ? Kind.DRIFT : Kind.WINDWARD;
         if (upwindHighest < ground && downwindHighest < ground) return Kind.EXPOSED;
         return Kind.OPEN;
     }

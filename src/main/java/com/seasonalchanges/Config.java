@@ -60,6 +60,18 @@ public final class Config {
     public static int blizzardMeltWaterPercent = 100;
     public static int blizzardMeltMaxWaitingCells = 2000;
 
+    public static boolean avalancheEnabled = true;
+    public static int avalancheNaturalChancePercent = 2;
+    public static int avalanchePlayerChancePercent = 8;
+    public static boolean avalancheExplosions = true;
+    public static int avalancheWarningTicks = 30;
+    public static int avalancheMaxReleaseColumns = 400;
+    public static int avalancheMaxMass = 12000;
+    public static int avalancheMaxDebrisLayers = 32;
+    public static int avalancheBudgetMillis = 3;
+    public static boolean avalancheDamage = true;
+    public static int avalancheBuriedSecondsToFreeze = 30;
+
     private static Configuration configuration;
 
     private Config() {}
@@ -334,9 +346,74 @@ public final class Config {
             1000000,
             "Melting pauses while more than this many water cells are waiting to move within blizzard.snow radiusChunks of a player, or anywhere loaded if that is 0.");
 
+        readAvalanche();
+
         if (configuration.hasChanged()) {
             configuration.save();
         }
+    }
+
+    private static void readAvalanche() {
+        avalancheEnabled = configuration.getBoolean(
+            "enabled",
+            "avalanche",
+            avalancheEnabled,
+            "Whether deep snow on steep ground can slide, in the overworld.");
+        avalancheNaturalChancePercent = configuration.getInt(
+            "naturalChancePercent",
+            "avalanche",
+            avalancheNaturalChancePercent,
+            0,
+            100,
+            "Chance that a very unstable slope found near a player during a blizzard lets go by itself.");
+        avalanchePlayerChancePercent = configuration.getInt(
+            "playerChancePercent",
+            "avalanche",
+            avalanchePlayerChancePercent,
+            0,
+            100,
+            "Chance that a player walking or digging on a fully unstable slope sets it off, each time it is checked.");
+        avalancheExplosions = configuration
+            .getBoolean("explosions", "avalanche", avalancheExplosions, "Whether explosions set off avalanches.");
+        avalancheWarningTicks = configuration.getInt(
+            "warningTicks",
+            "avalanche",
+            avalancheWarningTicks,
+            0,
+            200,
+            "Ticks between the warning crack and the slope letting go. 20 ticks = 1 second.");
+        avalancheMaxReleaseColumns = configuration.getInt(
+            "maxReleaseColumns",
+            "avalanche",
+            avalancheMaxReleaseColumns,
+            30,
+            4000,
+            "Most columns of a slope that let go at once.");
+        avalancheMaxMass = configuration
+            .getInt("maxMass", "avalanche", avalancheMaxMass, 100, 100000, "Most snow layers one avalanche picks up.");
+        avalancheMaxDebrisLayers = configuration.getInt(
+            "maxDebrisLayers",
+            "avalanche",
+            avalancheMaxDebrisLayers,
+            8,
+            160,
+            "Most snow layers an avalanche piles on one column. 8 layers are one block.");
+        avalancheBudgetMillis = configuration.getInt(
+            "budgetMillis",
+            "avalanche",
+            avalancheBudgetMillis,
+            1,
+            40,
+            "Most milliseconds per tick spent moving avalanches. A tick has 50.");
+        avalancheDamage = configuration
+            .getBoolean("damage", "avalanche", avalancheDamage, "Whether avalanches hurt. Never on Peaceful.");
+        avalancheBuriedSecondsToFreeze = configuration.getInt(
+            "buriedSecondsToFreeze",
+            "avalanche",
+            avalancheBuriedSecondsToFreeze,
+            5,
+            3600,
+            "Seconds buried in snow, without armour, until a player is frozen.");
     }
 
     /** The snowflake setting itself, for the in-game settings screen. */

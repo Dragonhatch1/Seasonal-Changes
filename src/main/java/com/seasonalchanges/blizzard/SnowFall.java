@@ -155,17 +155,21 @@ class SnowFall {
         int upwind = 0;
         int downwind = 0;
         int wall = ground;
+        int beside = ground;
         for (int step = 1; step <= LOOK; step++) {
             int dx = (int) Math.round(windX * step);
             int dz = (int) Math.round(windZ * step);
             int up = world.getPrecipitationHeight(x - dx, z - dz);
             int down = world.getPrecipitationHeight(x + dx, z + dz);
-            if (step == 1) wall = Math.max(ground, Math.max(up, down));
+            if (step == 1) {
+                wall = Math.max(ground, Math.max(up, down));
+                beside = down;
+            }
             upwind = Math.max(upwind, up);
             downwind = Math.max(downwind, down);
         }
         Block below = world.getBlock(x, ground - 1, z);
-        SnowDepth.Kind kind = SnowDepth.kind(ground, upwind, downwind, below.isLeaves(world, x, ground - 1, z));
+        SnowDepth.Kind kind = SnowDepth.kind(ground, upwind, downwind, beside, below.isLeaves(world, x, ground - 1, z));
 
         int shallowest = Integer.MAX_VALUE;
         for (int[] side : SIDES) {

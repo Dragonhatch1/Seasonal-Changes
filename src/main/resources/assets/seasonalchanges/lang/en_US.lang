@@ -1,9 +1,11 @@
 commands.seasonalwater.usage=/water <add|remove> <radius 0-32> [units 1-64]
 commands.seasonalsealevel.usage=/sealevel [set <blocks, negative is below normal> | rise <blocks> [seconds] | speed <multiplier>]
+commands.seasonalavalanche.usage=/avalanche <check | trigger | stop | status>
 commands.seasonalblizzard.usage=/blizzard <start [seconds] [speed] [layer ticks] | stop | status>
 commands.seasonalblizzard.speed=Wind speed must be 0 (random) or 1 to 8, not %s
 commands.seasonalblizzard.layerTicks=Layer ticks must be 0 (random) or 200 to 3600, not %s
 death.attack.seasonalcold=%1$s froze to death
+death.attack.seasonalavalanche=%1$s was swept away by an avalanche
 seasonalchanges.config.snowflakes=Snowflakes on screen
 seasonalchanges.config.overrideLayerInterval=Override snow layer interval
 seasonalchanges.config.overrideLayerIntervalTicks=Override interval (ticks)

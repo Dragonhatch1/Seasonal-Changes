@@ -16,13 +16,15 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 
 import com.seasonalchanges.Config;
+import com.seasonalchanges.avalanche.Burial;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
- * Chills players caught in a blizzard: slowness first, then damage. The meter is kept in the player's own data, so it
+ * Chills players caught in a blizzard or buried in snow: slowness first, then damage. The meter is kept in the player's
+ * own data, so it
  * is
  * saved on leaving and gone after death.
  */
@@ -92,6 +94,12 @@ public class ColdExposure {
             float exposure = ColdMeter.exposure(shelter, world.getSavedLightValue(EnumSkyBlock.Sky, x, y, z));
             gain = ColdMeter
                 .gain(intensity, exposure, leatherPieces(player), player.isWet(), Config.blizzardSecondsToFreeze);
+        }
+
+        // Snow over the head chills in any weather, and the colder of the two counts.
+        if (Burial.buried(world, player.posX, player.boundingBox.minY + Burial.PLAYER_EYES, player.posZ)) {
+            float buried = ColdMeter.gain(1, 1, leatherPieces(player), false, Config.avalancheBuriedSecondsToFreeze);
+            gain = Math.max(gain, buried);
         }
 
         // Looked for only when it matters, and less often than the rest.

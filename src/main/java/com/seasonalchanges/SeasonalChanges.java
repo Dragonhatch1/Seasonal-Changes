@@ -2,6 +2,9 @@ package com.seasonalchanges;
 
 import net.minecraftforge.common.MinecraftForge;
 
+import com.seasonalchanges.avalanche.AvalancheTriggers;
+import com.seasonalchanges.avalanche.Avalanches;
+import com.seasonalchanges.avalanche.CommandAvalanche;
 import com.seasonalchanges.blizzard.Blizzard;
 import com.seasonalchanges.blizzard.ColdExposure;
 import com.seasonalchanges.blizzard.CommandBlizzard;
@@ -17,6 +20,7 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
+import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 
 @Mod(
     modid = SeasonalChanges.MODID,
@@ -61,6 +65,14 @@ public class SeasonalChanges {
         FMLCommonHandler.instance()
             .bus()
             .register(new SnowSeason());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new Avalanches());
+        AvalancheTriggers triggers = new AvalancheTriggers();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(triggers);
+        MinecraftForge.EVENT_BUS.register(triggers);
         proxy.preInit();
     }
 
@@ -69,5 +81,12 @@ public class SeasonalChanges {
         event.registerServerCommand(new CommandWater());
         event.registerServerCommand(new CommandSeaLevel());
         event.registerServerCommand(new CommandBlizzard());
+        event.registerServerCommand(new CommandAvalanche());
+    }
+
+    /** Comes before the last save, unlike the unloading of the worlds. */
+    @Mod.EventHandler
+    public void serverStopping(FMLServerStoppingEvent event) {
+        Avalanches.shutdown();
     }
 }
