@@ -103,7 +103,8 @@ public class AvalancheTriggers {
     }
 
     /** Rolls whether what a player does sets off the column, with the square of its score. */
-    private static void disturb(WorldServer world, SnowGround ground, EntityPlayer player, int x, int z, float weight) {
+    private static void disturb(WorldServer world, SnowGround ground, EntityPlayerMP player, int x, int z,
+        float weight) {
         float chance = Config.avalanchePlayerChancePercent / 100F * weight;
         if (player.isSneaking()) chance *= SNEAKING;
         else if (player.isSprinting()) chance *= SPRINTING;
@@ -112,7 +113,9 @@ public class AvalancheTriggers {
         float roll = world.rand.nextFloat();
         if (roll >= chance) return;
         float score = SlopeRisk.score(ground, x, z);
-        if (roll < chance * score * score) Avalanches.start(world, x, z, Config.avalancheWarningTicks);
+        if (roll < chance * score * score) {
+            Avalanches.start(world, x, z, Config.avalancheWarningTicks, player);
+        }
     }
 
     /** Last, so that a break another mod has refused does not count. */
@@ -128,7 +131,7 @@ public class AvalancheTriggers {
         SnowGround ground = new WorldSnowGround(world);
         int height = ground.ground(event.x, event.z);
         if (height == SnowGround.WALL || event.y < height - DIG_DEPTH) return;
-        disturb((WorldServer) world, ground, player, event.x, event.z, DIGGING);
+        disturb((WorldServer) world, ground, (EntityPlayerMP) player, event.x, event.z, DIGGING);
     }
 
     /** Only queued here: the blocks have not been destroyed yet. */
@@ -164,7 +167,7 @@ public class AvalancheTriggers {
         int height = ground.ground(at[0], at[2]);
         if (height == SnowGround.WALL || at[1] < height - BLAST_DEPTH) return;
         Avalanches.Best best = Avalanches.steepest(ground, at[0], at[2]);
-        if (best.score >= Avalanches.UNSTABLE) Avalanches.start(world, best.x, best.z, EXPLOSION_WARNING);
+        if (best.score >= Avalanches.UNSTABLE) Avalanches.start(world, best.x, best.z, EXPLOSION_WARNING, null);
     }
 
     private static void natural(WorldServer world, EntityPlayerMP player) {
@@ -181,7 +184,7 @@ public class AvalancheTriggers {
             int atX = x + MathHelper.floor_double(Math.cos(angle) * away);
             int atZ = z + MathHelper.floor_double(Math.sin(angle) * away);
             if (SlopeRisk.score(ground, atX, atZ) >= NATURAL_SCORE) {
-                Avalanches.start(world, atX, atZ, Config.avalancheWarningTicks);
+                Avalanches.start(world, atX, atZ, Config.avalancheWarningTicks, null);
             }
         }
     }

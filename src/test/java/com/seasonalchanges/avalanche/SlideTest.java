@@ -2,6 +2,7 @@ package com.seasonalchanges.avalanche;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -359,6 +360,19 @@ public class SlideTest {
         run(whole, first, whole.total() + first.moving(), 100000);
         run(split, second, split.total() + second.moving(), 3);
         for (int x = 0; x < Field.SIZE; x++) assertArrayEquals(whole.depth[x], split.depth[x]);
+    }
+
+    @Test
+    public void headingFollowsTheSnowNearAPoint() {
+        Slide slide = Field.slope(20)
+            .avalanche();
+
+        Slide.Heading uphill = slide.heading(1, 32, 8);
+        assertEquals(1, uphill.directionX, 1e-6);
+        assertEquals(0, uphill.directionZ, 1e-6);
+        assertTrue("behind the snow", uphill.lead < 0);
+        assertTrue("ahead of the snow", slide.heading(12, 32, 8).lead > 3);
+        assertNull(slide.heading(40, 32, 8));
     }
 
     @Test

@@ -225,6 +225,52 @@ final class Slide {
         return flows.size() > most ? flows.subList(0, most) : flows;
     }
 
+    /** The moving snow around a point: which way it is going, and how far ahead of its middle the point is. */
+    static final class Heading {
+
+        /** A unit vector. */
+        final float directionX;
+        final float directionZ;
+        /** Blocks the point is ahead of the snow along that way. Below 0 when behind it. */
+        final float lead;
+
+        private Heading(float directionX, float directionZ, float lead) {
+            this.directionX = directionX;
+            this.directionZ = directionZ;
+            this.lead = lead;
+        }
+    }
+
+    /**
+     * The heading of the moving snow within this many blocks of a point, weighted by mass, in the middle of a step too.
+     * Null if there is none, or it cancels out.
+     */
+    Heading heading(double x, double z, double reach) {
+        List<Flow> flows = new ArrayList<Flow>(current.values());
+        flows.addAll(next.values());
+        double mass = 0;
+        double middleX = 0;
+        double middleZ = 0;
+        double directionX = 0;
+        double directionZ = 0;
+        for (Flow flow : flows) {
+            double dx = flow.x + 0.5 - x;
+            double dz = flow.z + 0.5 - z;
+            if (dx * dx + dz * dz > reach * reach) continue;
+            mass += flow.mass;
+            middleX += dx * flow.mass;
+            middleZ += dz * flow.mass;
+            directionX += flow.directionX * flow.mass;
+            directionZ += flow.directionZ * flow.mass;
+        }
+        double length = Math.sqrt(directionX * directionX + directionZ * directionZ);
+        if (mass == 0 || length == 0) return null;
+        directionX /= length;
+        directionZ /= length;
+        double lead = -(middleX * directionX + middleZ * directionZ) / mass;
+        return new Heading((float) directionX, (float) directionZ, (float) lead);
+    }
+
     /** Columns holding moving snow. */
     int columns() {
         return current.size() + next.size();

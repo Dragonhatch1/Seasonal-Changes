@@ -67,7 +67,7 @@ public class CommandAvalanche extends CommandBase {
         }
         int x = MathHelper.floor_double(player.posX);
         int z = MathHelper.floor_double(player.posZ);
-        say(player, Avalanches.trigger((WorldServer) player.worldObj, x, z));
+        say(player, Avalanches.trigger((WorldServer) player.worldObj, x, z, player));
     }
 
     private static void check(EntityPlayerMP player) {

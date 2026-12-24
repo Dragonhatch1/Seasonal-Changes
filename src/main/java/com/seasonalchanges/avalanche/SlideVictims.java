@@ -27,7 +27,45 @@ final class SlideVictims {
     /** Below this energy the snow has nearly stopped, and does half the harm. */
     private static final float SLOW = 4;
 
+    /** Blocks from a breaking column within which the player who set it off goes down with it. */
+    private static final double GRIP = 3;
+    /** How far above that column's snow their feet may be, in blocks: at the top edge, or just over it. */
+    private static final double GRIP_HEIGHT = 3;
+    /** Blocks from moving snow within which a caught player stays caught. */
+    private static final double REACH = 8;
+    /** A caught player this far ahead of the snow is not pushed, so that it can catch them up. */
+    private static final float AHEAD = 3;
+
     private SlideVictims() {}
+
+    /**
+     * Whether a player at this place goes down with the snow about to leave this column. Call before the snow is taken.
+     */
+    static boolean grips(SnowGround ground, EntityPlayerMP player, int x, int z) {
+        double dx = x + 0.5 - player.posX;
+        double dz = z + 0.5 - player.posZ;
+        if (dx * dx + dz * dz > GRIP * GRIP) return false;
+        int height = ground.ground(x, z);
+        if (height == SnowGround.WALL) return false;
+        double feet = player.boundingBox.minY;
+        return feet >= height - 0.5 && feet <= height + ground.snow(x, z) / 8.0 + GRIP_HEIGHT;
+    }
+
+    /**
+     * Drags along the player caught in this slide. Called every tick, after the snow has moved, so that this push is
+     * the one that counts. Returns false once they are clear of it.
+     */
+    static boolean carry(WorldServer world, Slide slide, EntityPlayerMP player) {
+        if (player.worldObj != world || !world.playerEntities.contains(player)
+            || !player.isEntityAlive()
+            || player.capabilities.disableDamage) return false;
+        Slide.Heading heading = slide.heading(player.posX, player.posZ, REACH);
+        if (heading == null) return false;
+        if (player.ridingEntity == null && heading.lead <= AHEAD) {
+            Blizzard.send(new CarriedMessage(heading.directionX, heading.directionZ, 1), player);
+        }
+        return true;
+    }
 
     /** Called after each step of a slide. */
     static void hit(WorldServer world, SnowGround ground, Slide slide) {

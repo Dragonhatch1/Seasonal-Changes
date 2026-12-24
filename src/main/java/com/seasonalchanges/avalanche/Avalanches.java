@@ -50,6 +50,8 @@ public class Avalanches {
         int y;
         int z;
         int ticks;
+        /** Who set it off, or null. */
+        EntityPlayerMP starter;
     }
 
     private static final class Running {
@@ -66,6 +68,8 @@ public class Avalanches {
         /** Ticks since the last step began. */
         int waited;
         boolean stepping;
+        /** The player who set it off and is being carried down with it, or null. */
+        EntityPlayerMP caught;
     }
 
     private static final List<Pending> pending = new ArrayList<Pending>();
@@ -97,6 +101,7 @@ public class Avalanches {
         }
         move();
         for (Running next : running) {
+            if (next.caught != null && !SlideVictims.carry(next.world, next.slide, next.caught)) next.caught = null;
             if (next.age++ % TELL_TICKS == 0) tellFront(next);
         }
     }
@@ -105,7 +110,7 @@ public class Avalanches {
      * Sets off the most unstable slope near this place after the warning time, whatever the chances. Returns what
      * happened, in words.
      */
-    static String trigger(WorldServer world, int x, int z) {
+    static String trigger(WorldServer world, int x, int z, EntityPlayerMP starter) {
         if (!Config.avalancheEnabled) return "Avalanches are turned off (avalanche.enabled).";
         if (pending.size() + running.size() >= MAX_SLIDES) return "There are already " + MAX_SLIDES + " avalanches.";
 
@@ -135,7 +140,7 @@ public class Avalanches {
                 + " are needed.";
         }
 
-        start(world, bestX, bestZ, Config.avalancheWarningTicks);
+        start(world, bestX, bestZ, Config.avalancheWarningTicks, starter);
         return String.format(
             Locale.ROOT,
             "The slope at %d, %d (%d columns) lets go in %.1f s.",
@@ -176,14 +181,18 @@ public class Avalanches {
         return pending.size() + running.size() < MAX_SLIDES && !tooClose(x, z);
     }
 
-    /** Sounds the warning at a column, which lets go after this many ticks if it is still unstable. */
-    static void start(WorldServer world, int x, int z, int warningTicks) {
+    /**
+     * Sounds the warning at a column, which lets go after this many ticks if it is still unstable. The player who set
+     * it off, if any, goes down with it should they still be on or just above it then.
+     */
+    static void start(WorldServer world, int x, int z, int warningTicks, EntityPlayerMP starter) {
         if (!roomFor(x, z)) return;
         Pending next = new Pending();
         next.world = world;
         next.x = x;
         next.z = z;
         next.ticks = warningTicks;
+        next.starter = starter;
         next.id = ++lastId;
         int height = new WorldSnowGround(world).ground(x, z);
         next.y = height == SnowGround.WALL ? 0 : height;
@@ -257,6 +266,11 @@ public class Avalanches {
             Config.avalanchePatchChancePercent / 100F,
             Config.avalanchePatchMaxLayers,
             from.world.rand.nextLong());
+        // Looked at before any snow is taken from under them.
+        boolean caught = false;
+        if (from.starter != null) {
+            for (Column column : columns) caught |= SlideVictims.grips(ground, from.starter, column.x, column.z);
+        }
         for (Column column : columns) {
             // One layer stays, so the slope stays white and too thin to slide again soon.
             int layers = ground.snow(column.x, column.z) - 1;
@@ -274,6 +288,7 @@ public class Avalanches {
         next.x = from.x;
         next.y = from.y;
         next.z = from.z;
+        next.caught = caught ? from.starter : null;
         running.add(next);
     }
 
