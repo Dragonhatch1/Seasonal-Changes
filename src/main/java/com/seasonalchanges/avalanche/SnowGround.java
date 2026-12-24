@@ -12,10 +12,10 @@ interface SnowGround {
     /** Layers of snow lying on it. */
     int snow(int x, int z);
 
-    /** Whether snow can rest here. False on glass, ice, water, torches, crops... */
+    /** Whether snow can rest here. False on glass, water, torches, crops... */
     boolean holds(int x, int z);
 
-    /** Whether snow that comes to rest here is swallowed: water and ice. */
+    /** Whether snow that comes to rest here is swallowed: water. */
     boolean swallows(int x, int z);
 
     /** How many columns within this many blocks hold a tree trunk. */

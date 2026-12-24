@@ -15,7 +15,7 @@ import java.util.Set;
  * One moving avalanche. Snow that is moving is held here, column by column; snow at rest is only ever in the world, so
  * digging or snowfall during a slide cannot create or lose any. All amounts are snow layers.
  * <p>
- * Every layer picked up is moving, laid down, swallowed by water or ice, or destroyed for want of room.
+ * Every layer picked up is moving, laid down, swallowed by water, or destroyed for want of room.
  * <p>
  * A step moves each column once, highest first. It can be spread over several calls to {@link #advance}: columns still
  * to move are kept apart from the snow that has already arrived somewhere in this step.

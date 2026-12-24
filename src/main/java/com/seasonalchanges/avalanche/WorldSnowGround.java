@@ -87,9 +87,8 @@ class WorldSnowGround implements SnowGround {
     public boolean swallows(int x, int z) {
         int y = ground(x, z);
         if (y == WALL) return false;
-        Material material = world.getBlock(x, y - 1, z)
-            .getMaterial();
-        return material == Material.water || material == Material.ice || material == Material.packedIce;
+        return world.getBlock(x, y - 1, z)
+            .getMaterial() == Material.water;
     }
 
     /** Trunks are wood under leaves. Bare wood is not counted, so that log buildings do not hold a slope. */
@@ -166,7 +165,10 @@ class WorldSnowGround implements SnowGround {
     private boolean takesSnow(int x, int y, int z) {
         Block block = world.getBlock(x, y, z);
         boolean room = block.isAir(world, x, y, z) || block == Blocks.tallgrass || block == Blocks.deadbush;
-        return room && Blocks.snow_layer.canPlaceBlockAt(world, x, y, z);
+        if (!room) return false;
+        // Vanilla refuses snow on ice. Avalanches cover it anyway, and MixinBlockSnow keeps it there.
+        Block below = world.getBlock(x, y - 1, z);
+        return below == Blocks.ice || below == Blocks.packed_ice || Blocks.snow_layer.canPlaceBlockAt(world, x, y, z);
     }
 
     /** Water held back by deep snow is woken once that snow is gone, since writing the snow told it nothing. */

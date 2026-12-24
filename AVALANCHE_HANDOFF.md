@@ -24,7 +24,7 @@ Read these before writing code. Each one causes a serious bug if missed.
 
 1. **`getPrecipitationHeight` returns the treetop under trees.** Leaves block movement, so in a forest it gives the canopy, not the ground. Use the ground finder in section 4. Elsewhere it returns the Y of the *bottom* snow cell, because snow layers do not count.
 2. **Leaves are the only solid block to walk down through.** Going through any other would find the floor inside a house and fill the house with snow. A roof must count as the ground of its column. That is what makes builds act as walls.
-3. **Snow cannot rest on everything.** `BlockSnow.canPlaceBlockAt` needs leaves, a full snow block, or an opaque cube below, and refuses ice and packed ice. Snow forced onto glass, slabs, fences or ice disappears at the next neighbour update. Always ask `canPlaceBlockAt`.
+3. **Snow cannot rest on everything.** `BlockSnow.canPlaceBlockAt` needs leaves, a full snow block, or an opaque cube below, and refuses ice and packed ice. Snow forced onto glass, slabs, fences or ice disappears at the next neighbour update. Always ask `canPlaceBlockAt`. The one exception is ice and packed ice: avalanches cover them, and `MixinBlockSnow` stops that snow from disappearing.
 4. **Never replace a block other than air, `snow_layer`, `tallgrass` or `deadbush`.** Torches, rails, redstone, crops, signs and flowers all stay.
 5. **Removing deep snow can release water.** Snow of 2 or more layers is a wall to land water. We write with flag 2, which wakes nothing. When a cell drops below 2 layers and has water beside or above it, call `CellularWater.wake` on **that water's cell**. Do not wake cells with no water beside them.
 6. **Snow does not suffocate players.** `isEntityInsideOpaqueBlock` needs a normal cube, and snow layers are not one. Burial needs its own check.
@@ -65,7 +65,7 @@ interface SnowGround {
     int snow(int x, int z);
     /** Whether snow can rest here. False on glass, ice, water, torches, crops... */
     boolean holds(int x, int z);
-    /** Whether snow that comes to rest here is swallowed: water and ice. */
+    /** Whether snow that comes to rest here is swallowed: water. */
     boolean swallows(int x, int z);
     /** Whether a tree trunk stands within this many blocks. */
     int trunksNear(int x, int z, int radius);
@@ -155,7 +155,7 @@ The slide is a map from column to `{mass, directionX, directionZ, energy}`. Mass
 **Coming to rest**
 - What a column cannot take goes to its lowest neighbour that holds snow and is not a wall. Repeat for at most 48 columns. Destroy whatever is still left, and count it.
 - After resting, if a column stands more than 6 layers above a neighbour, pass on half the difference, for at most 4 rounds. This turns spikes into a rounded pile. Do it straight after each column rests, not at the end of the step: a step can take many ticks, and players would see the spikes appear and vanish.
-- On a column that swallows (water or ice), the mass is removed and counted.
+- On a column that swallows (water), the mass is removed and counted.
 
 **Piling around builds needs no special code.** A wall's column is higher than the front, so the snow stops against it or flows round it. It goes over only once the pile is as high as the wall, and then lies on the roof if the roof can hold snow. Interiors are never touched, because the roof is the ground of those columns.
 
