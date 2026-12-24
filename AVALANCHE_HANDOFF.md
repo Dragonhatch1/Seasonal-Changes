@@ -133,7 +133,7 @@ Cache ground heights inside one slide, keyed by x and z packed into a long. (`Ch
 1. Send the warning (section 9) and wait `warningTicks`. For explosions, wait 10.
 2. Check the score again. The slope may have changed.
 3. Flood-fill from the trigger over connected columns scoring at least 0.25, up to `maxReleaseColumns`.
-4. If fewer than 30 columns were found, stop: only the crack is heard. This avoids a stream of tiny slides.
+4. If fewer than `minReleaseColumns` (default 12) columns were found, stop: only the crack is heard. This avoids a stream of tiny slides.
 5. From each column take everything but 1 layer, and start a `Slide` with it. The snow left behind keeps the slope white and too shallow to slide again soon.
 
 At most 3 slides run at once. Ignore new triggers beyond that, and any trigger within 32 blocks of a slide that is pending or running.
@@ -149,12 +149,12 @@ The slide is a map from column to `{mass, directionX, directionZ, energy}`. Mass
    - If the energy is above 0, the neighbour straight ahead may be level or up to 8 layers higher, with a weight of at least 1. This carries snow across flat ground and over small steps.
    - A neighbour higher than that is a wall. So is `WALL`.
 3. **Move:** share the mass between the 3 best targets by weight. Use whole layers, and give the remainder to the best one, so nothing is lost to rounding.
-4. **Energy at the target:** `energy + blocks fallen - friction`, capped at 20, with `friction` 0.6 a step. Where streams meet, average energy and direction by mass.
-5. **Stop:** mass with no target, or with no energy left on ground that no longer falls, comes to rest through `give`.
+4. **Energy at the target:** `energy + blocks fallen - friction`, capped at 20, with `friction` 0.45 a step on a slope and 1 once the ground no longer falls 2 blocks over the next 8, so that snow in a valley stops instead of milling about. Where streams meet, average energy and direction by mass.
+5. **Stop:** mass with no target, or with no energy left and no neighbour whose resting snow lies at least a block lower, comes to rest through `give`. The slide never picks up from a column it has laid snow on.
 
 **Coming to rest**
-- What a column cannot take goes to its lowest neighbour that holds snow and is not a wall. Repeat for at most 16 columns. Destroy whatever is still left, and count it.
-- After resting, if a column stands more than 6 layers above a neighbour, pass on half the difference, for at most 4 rounds. This turns spikes into a rounded pile.
+- What a column cannot take goes to its lowest neighbour that holds snow and is not a wall. Repeat for at most 48 columns. Destroy whatever is still left, and count it.
+- After resting, if a column stands more than 6 layers above a neighbour, pass on half the difference, for at most 4 rounds. This turns spikes into a rounded pile. Do it straight after each column rests, not at the end of the step: a step can take many ticks, and players would see the spikes appear and vanish.
 - On a column that swallows (water or ice), the mass is removed and counted.
 
 **Piling around builds needs no special code.** A wall's column is higher than the front, so the snow stops against it or flows round it. It goes over only once the pile is as high as the wall, and then lies on the roof if the roof can hold snow. Interiors are never touched, because the roof is the ground of those columns.
@@ -239,9 +239,10 @@ Add to `Config.java` in the existing style, with plain descriptions.
 | avalanche | explosions | true | |
 | avalanche | warningTicks | 30 | 0 to 200 |
 | avalanche | maxReleaseColumns | 400 | 30 to 4000 |
+| avalanche | minReleaseColumns | 12 | 1 to 4000 |
 | avalanche | maxMass (layers) | 12000 | 100 to 100000 |
 | avalanche | maxDebrisLayers | 32 | 8 to 160 |
-| avalanche | budgetMillis | 3 | 1 to 40 |
+| avalanche | budgetMillis | 10 | 1 to 40 |
 | avalanche | damage | true | |
 | avalanche | buriedSecondsToFreeze | 30 | 5 to 3600 |
 
@@ -281,6 +282,6 @@ Stage 5 comes after 3 and 4 on purpose: nothing should set off slides by itself 
 - `Slide`: snow is conserved at every step on random terrain; it runs down a slope and stops on the flat; it stops at a tall wall and flows round a small house; it goes over a wall once the pile reaches the top; columns that do not hold snow stay empty; water swallows it; unloaded columns are never written; the result is the same however the budget splits the steps.
 - `SnowDepth`: the new `WINDWARD` cases.
 
-**Performance check** after stages 2 and 5: use Spark during the largest slide you can trigger, and during a blizzard with no slide. Report the numbers. Slides should stay near their 3 ms budget. A single column cannot be interrupted, so small overruns are expected.
+**Performance check** after stages 2 and 5: use Spark during the largest slide you can trigger, and during a blizzard with no slide. Report the numbers. Slides should stay near their 10 ms budget. A single column cannot be interrupted, so small overruns are expected.
 
 **Code rules:** Java 8 APIs only (modern syntax compiles, newer library calls do not), 1.7.10 Forge only, no new dependencies, no unrelated refactoring. Do not change `SnowFall`, `SnowMelt` or the water code beyond what this document names.

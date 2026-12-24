@@ -5,9 +5,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * One moving avalanche. Snow that is moving is held here, column by column; snow at rest is only ever in the world, so
@@ -29,17 +31,19 @@ final class Slide {
     private static final int[][] DIRECTIONS = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 },
         { 0, -1 }, { 1, -1 } };
     private static final float FRICTION = 0.45F;
+    /** Friction once the slope has run out, so that snow in a valley stops instead of milling about. */
+    private static final float FLAT_FRICTION = 1;
     private static final float MAX_ENERGY = 20;
-    /** Snow is picked up where the ground falls this far over this many blocks ahead. */
-    private static final int PICKUP_DROP = 2;
-    private static final int PICKUP_LOOK = 8;
+    /** It is a slope where the ground falls this far over this many blocks ahead. Snow is picked up only there. */
+    private static final int SLOPE_DROP = 2;
+    private static final int SLOPE_LOOK = 8;
     /** How far above or below a column the ones beside it may be, in blocks, to be scoured with it. */
     private static final int SAME_SLOPE = 2;
     /** How far up energy carries snow straight ahead, in layers. */
     private static final int CLIMB = LAYERS;
     private static final int TARGETS = 3;
     /** Most columns snow is passed along when one cannot take it. */
-    private static final int REST_CHAIN = 16;
+    private static final int REST_CHAIN = 48;
     /** Resting snow standing this much above a neighbour slumps onto it. */
     private static final int SPIKE = 6;
     private static final int SLUMP_ROUNDS = 4;
@@ -75,6 +79,8 @@ final class Slide {
         int z;
         int ground;
         int direction;
+        /** Whether the snow lying there is at least a block lower. */
+        boolean falls;
         float weight;
     }
 
@@ -98,12 +104,14 @@ final class Slide {
     private int position;
     private int steps;
 
-    /** Snow this slide has laid in each column during this step, which is what may slump from it. */
+    /** Snow this slide has just laid in each column, which is what may slump from it. */
     private final Map<Long, int[]> laidNow = new LinkedHashMap<Long, int[]>();
     /**
      * Snow this slide has laid in each column less what it took, which is what the cap counts. Below 0 where dug out.
      */
     private final Map<Long, Integer> debris = new HashMap<Long, Integer>();
+    /** Columns this slide has laid snow on. It never picks up from them again, or it would not come to rest. */
+    private final Set<Long> settled = new HashSet<Long>();
 
     private int pickedUp;
     private int moving;
@@ -249,7 +257,6 @@ final class Slide {
         next = new LinkedHashMap<Long, Flow>();
         order = null;
         steps++;
-        slump();
         if (steps >= MAX_STEPS) settle();
     }
 
@@ -271,12 +278,17 @@ final class Slide {
 
         List<Target> targets = targets(flow, here, ahead);
         boolean falls = false;
-        for (Target target : targets) falls |= target.ground < here;
+        for (Target target : targets) falls |= target.falls;
         if (targets.isEmpty() || flow.energy <= 0 && !falls) {
             rest(flow.x, flow.z, flow.mass);
+            // At once, not at the end of the step: that can be many ticks away, and the spikes would be seen until
+            // then.
+            slump();
             return;
         }
 
+        // Judged over some distance, as a slope has level steps in it.
+        float friction = descends(flow, here, ahead) ? FRICTION : FLAT_FRICTION;
         float total = 0;
         for (Target target : targets) total += target.weight;
         int[] shares = new int[targets.size()];
@@ -303,7 +315,7 @@ final class Slide {
                 z = step[1] / length;
                 size = 1;
             }
-            float energy = Math.min(MAX_ENERGY, flow.energy + (here - target.ground) - FRICTION);
+            float energy = Math.min(MAX_ENERGY, flow.energy + (here - target.ground) - friction);
             flowAt(next, target.x, target.z).add(shares[i], x / size, z / size, energy);
         }
     }
@@ -330,13 +342,18 @@ final class Slide {
         return value ^ (value >>> 31);
     }
 
-    private void pickUp(Flow flow, int here, int ahead) {
+    /** Whether the way ahead is a slope down. */
+    private boolean descends(Flow flow, int here, int ahead) {
         int[] step = DIRECTIONS[ahead];
         float length = (float) Math.sqrt(step[0] * step[0] + step[1] * step[1]);
         int far = ground.ground(
-            flow.x + Math.round(step[0] / length * PICKUP_LOOK),
-            flow.z + Math.round(step[1] / length * PICKUP_LOOK));
-        if (far == SnowGround.WALL || here - far < PICKUP_DROP) return;
+            flow.x + Math.round(step[0] / length * SLOPE_LOOK),
+            flow.z + Math.round(step[1] / length * SLOPE_LOOK));
+        return far != SnowGround.WALL && here - far >= SLOPE_DROP;
+    }
+
+    private void pickUp(Flow flow, int here, int ahead) {
+        if (!descends(flow, here, ahead)) return;
         scour(flow, flow.x, flow.z);
         // The snow to either side goes too, but not off a roof or out of a hollow.
         for (int turn = 2; turn <= 6; turn += 4) {
@@ -350,6 +367,7 @@ final class Slide {
 
     /** Sets all but one layer of a column's resting snow moving with this flow. */
     private void scour(Flow flow, int x, int z) {
+        if (settled.contains(key(x, z))) return;
         int wanted = Math.min(ground.snow(x, z) - 1, maxMass - pickedUp);
         if (wanted <= 0) return;
         int taken = lift(x, z, wanted);
@@ -361,7 +379,7 @@ final class Slide {
     /** The best few neighbours this column can flow to, best first. */
     private List<Target> targets(Flow flow, int here, int ahead) {
         long resting = resting(flow.x, flow.z, here);
-        long height = surface(flow.x, flow.z, here);
+        long height = resting + moving(flow.x, flow.z);
         List<Target> targets = new ArrayList<Target>(8);
         for (int direction = 0; direction < DIRECTIONS.length; direction++) {
             int turn = (direction - ahead + 8) % 8;
@@ -374,10 +392,13 @@ final class Slide {
 
             // Moving snow only makes a way less good, never blocks it: it is on its way too, and is joined there. Deep
             // snow would otherwise be held up by the snow below it and come to rest where it started.
-            long fall = resting - resting(x, z, there);
-            long below = height - surface(x, z, there);
+            long lying = resting(x, z, there);
+            long fall = resting - lying;
+            long below = height - lying - moving(x, z);
             boolean open = fall > 0 || below > 0 || turn == 0 && flow.energy > 0 && fall >= -CLIMB;
-            if (!open) continue;
+            // Spent snow only goes on downhill. Judged by the snow lying there, so that a filled hollow is level.
+            boolean falls = fall >= LAYERS;
+            if (!open || flow.energy <= 0 && !falls) continue;
             float weight = Math.max(1, below);
             if (turn == 0) weight *= 2;
             else if (turn == 1 || turn == 7) weight *= 1.5F;
@@ -387,6 +408,7 @@ final class Slide {
             target.z = z;
             target.ground = there;
             target.direction = direction;
+            target.falls = falls;
             target.weight = weight;
             targets.add(target);
         }
@@ -405,15 +427,15 @@ final class Slide {
         return (long) height * LAYERS + ground.snow(x, z);
     }
 
-    /** The top of everything on a column, in layers: ground, resting snow and moving snow. */
-    private long surface(int x, int z, int height) {
-        long key = key(x, z);
-        long surface = resting(x, z, height);
+    /** The moving snow on a column, whether or not it has moved in this step. */
+    private int moving(int x, int z) {
+        Long key = key(x, z);
+        int mass = 0;
         Flow waiting = current.get(key);
-        if (waiting != null) surface += waiting.mass;
+        if (waiting != null) mass += waiting.mass;
         Flow arrived = next.get(key);
-        if (arrived != null) surface += arrived.mass;
-        return surface;
+        if (arrived != null) mass += arrived.mass;
+        return mass;
     }
 
     /** Lays moving snow down, passing on to the lowest neighbour what a column cannot take. */
@@ -463,7 +485,10 @@ final class Slide {
         Integer before = debris.get(key);
         int there = before == null ? 0 : before;
         int given = ground.give(x, z, (int) Math.min(layers, (long) maxDebris - there));
-        if (given > 0) debris.put(key, there + given);
+        if (given > 0) {
+            debris.put(key, there + given);
+            settled.add(key);
+        }
         return given;
     }
 

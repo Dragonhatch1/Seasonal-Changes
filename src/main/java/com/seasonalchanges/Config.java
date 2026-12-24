@@ -65,13 +65,14 @@ public final class Config {
     public static int avalanchePlayerChancePercent = 8;
     public static boolean avalancheExplosions = true;
     public static int avalancheWarningTicks = 30;
+    public static int avalancheMinReleaseColumns = 12;
     public static int avalancheMaxReleaseColumns = 1500;
     public static int avalancheMaxMass = 30000;
     public static int avalancheMaxDebrisLayers = 48;
     public static int avalancheGatherSeconds = 6;
     public static int avalanchePatchChancePercent = 15;
     public static int avalanchePatchMaxLayers = 4;
-    public static int avalancheBudgetMillis = 3;
+    public static int avalancheBudgetMillis = 10;
     public static boolean avalancheDamage = true;
     public static int avalancheBuriedSecondsToFreeze = 30;
 
@@ -385,6 +386,13 @@ public final class Config {
             0,
             200,
             "Ticks between the warning crack and the slope letting go. 20 ticks = 1 second.");
+        avalancheMinReleaseColumns = configuration.getInt(
+            "minReleaseColumns",
+            "avalanche",
+            avalancheMinReleaseColumns,
+            1,
+            4000,
+            "Fewest columns of unstable snow that can slide. Smaller patches only crack. Above maxReleaseColumns, nothing slides.");
         avalancheMaxReleaseColumns = configuration.getInt(
             "maxReleaseColumns",
             "avalanche",

@@ -28,7 +28,6 @@ public class Avalanches {
     static final float UNSTABLE = 0.25F;
     /** The score at which the break spreads on from a column that has given way. */
     private static final float SPREADS = 0.15F;
-    private static final int MIN_COLUMNS = 30;
     private static final int MAX_SLIDES = 3;
     private static final int APART = 32;
     /** Ticks between steps, and between the first few while the front gathers speed. */
@@ -125,14 +124,14 @@ public class Avalanches {
         }
         if (tooClose(bestX, bestZ)) return "There is already an avalanche within " + APART + " blocks of that slope.";
         int columns = unstable(ground, bestX, bestZ).size();
-        if (columns < MIN_COLUMNS) {
+        if (columns < Config.avalancheMinReleaseColumns) {
             return "The unstable patch at " + bestX
                 + ", "
                 + bestZ
                 + " is only "
                 + columns
                 + " columns, and "
-                + MIN_COLUMNS
+                + Config.avalancheMinReleaseColumns
                 + " are needed.";
         }
 
@@ -248,11 +247,12 @@ public class Avalanches {
         SnowGround ground = new WorldSnowGround(from.world);
         // Every score is read before any snow is taken, which would change its neighbours'.
         List<Column> columns = unstable(ground, from.x, from.z);
-        if (columns.size() < MIN_COLUMNS) return;
+        if (columns.size() < Config.avalancheMinReleaseColumns) return;
 
         Slide slide = new Slide(
             ground,
             Config.avalancheMaxMass,
+            Config.avalancheMaxDebrisLayers,
             Config.avalancheGatherSeconds * STEPS_A_SECOND,
             Config.avalanchePatchChancePercent / 100F,
             Config.avalanchePatchMaxLayers,

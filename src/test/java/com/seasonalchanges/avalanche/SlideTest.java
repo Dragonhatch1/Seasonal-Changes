@@ -223,6 +223,50 @@ public class SlideTest {
         for (int x = 0; x < Field.SIZE; x++) assertArrayEquals(whole.depth[x], split.depth[x]);
     }
 
+    /** A valley across the way of the slide, deep in snow, with uneven sides. */
+    private static Field valley() {
+        Random random = new Random(1);
+        Field field = new Field();
+        field.cap = 48;
+        for (int x = 0; x < Field.SIZE; x++) {
+            for (int z = 0; z < Field.SIZE; z++) {
+                field.height[x][z] = 40 + Math.max(0, 28 - x) + Math.max(0, x - 36) + random.nextInt(2);
+                field.depth[x][z] = 8 + random.nextInt(8);
+            }
+        }
+        return field;
+    }
+
+    /** Snow that has come to rest stays: no pile may shrink again, however little of a step has been done. */
+    @Test
+    public void pilesOnceLaidStay() {
+        Field field = valley();
+        Slide slide = field.avalanche(new Slide(field, 12000, 48, 60, 0.15F, 4, 1));
+        int[][] before = new int[Field.SIZE][];
+        boolean[][] laid = new boolean[Field.SIZE][Field.SIZE];
+        for (int x = 0; x < Field.SIZE; x++) before[x] = field.depth[x].clone();
+        while (!slide.done()) {
+            slide.advance(3);
+            for (int x = 0; x < Field.SIZE; x++) {
+                for (int z = 0; z < Field.SIZE; z++) {
+                    int now = field.depth[x][z];
+                    if (laid[x][z]) assertTrue("the pile at " + x + ", " + z + " shrank", now >= before[x][z]);
+                    laid[x][z] |= now > before[x][z];
+                    before[x][z] = now;
+                }
+            }
+        }
+    }
+
+    /** Snow must not mill about at the bottom of a valley until its energy has worn off. */
+    @Test
+    public void stopsSoonInAValley() {
+        Field field = valley();
+        Slide slide = field.avalanche(new Slide(field, 12000, 48, 60, 0.15F, 4, 1));
+        run(field, slide, field.total() + slide.moving(), 1000);
+        assertTrue("took " + slide.steps() + " steps", slide.steps() < 60);
+    }
+
     @Test
     public void stopsAtATallWall() {
         Field field = Field.slope(20);
