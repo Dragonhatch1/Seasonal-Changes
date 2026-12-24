@@ -102,7 +102,7 @@ A trunk stops the search, so its column is as high as the trunk and acts as a wa
 - `take`: from the top cell downward. `give`: from the lowest cell with room upward. Stop at anything that rule 4 of section 2 does not allow, such as the underside of leaves.
 - Use `setBlockMetadataWithNotify(..., 2)` when a snow cell already exists and `setBlock(..., 2)` when it does not. Drop no items.
 - `give` ignores entities standing there. Unlike in `SnowFall`, burying them is the point.
-- Cap a column at `maxDebrisLayers`.
+- Cap what a slide adds to a column at `maxDebrisLayers`, not counting the snow already there.
 - Block light is ignored. Vanilla later removes snow that lies in light above 11, which is fine.
 - After `take`, do the water check from critical point 5.
 

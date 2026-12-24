@@ -408,7 +408,7 @@ public final class Config {
             avalancheMaxDebrisLayers,
             8,
             160,
-            "Most snow layers an avalanche piles on one column. 8 layers are one block.");
+            "Most snow layers an avalanche adds to one column, on top of the snow already there. 8 layers are one block.");
         avalancheGatherSeconds = configuration.getInt(
             "gatherSeconds",
             "avalanche",

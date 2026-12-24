@@ -8,7 +8,6 @@ import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
 
-import com.seasonalchanges.Config;
 import com.seasonalchanges.water.CellularWater;
 import com.seasonalchanges.water.VanillaWaterGrid;
 
@@ -140,19 +139,18 @@ class WorldSnowGround implements SnowGround {
     public int give(int x, int z, int layers) {
         int y = ground(x, z);
         if (y == WALL) return 0;
-        int room = Math.min(layers, Config.avalancheMaxDebrisLayers - snow(x, z));
 
         int given = 0;
-        while (given < room && y < world.getHeight()) {
+        while (given < layers && y < world.getHeight()) {
             if (world.getBlock(x, y, z) == Blocks.snow_layer) {
                 int there = layers(x, y, z);
-                int part = Math.min(LAYERS - there, room - given);
+                int part = Math.min(LAYERS - there, layers - given);
                 if (part > 0) {
                     if (!world.setBlockMetadataWithNotify(x, y, z, there + part - 1, CLIENTS)) break;
                     given += part;
                 }
             } else {
-                int part = Math.min(LAYERS, room - given);
+                int part = Math.min(LAYERS, layers - given);
                 if (!takesSnow(x, y, z) || !world.setBlock(x, y, z, Blocks.snow_layer, part - 1, CLIENTS)) break;
                 given += part;
             }
