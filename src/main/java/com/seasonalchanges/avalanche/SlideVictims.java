@@ -128,7 +128,8 @@ final class SlideVictims {
         if (now >= last && now - last < HURT_TICKS) return;
         entity.getEntityData()
             .setLong(HURT, now);
-        float damage = 1 + 3 * force;
+        // In half hearts: 10 at the least force, 24 at full.
+        float damage = 6.5F + 17.5F * force;
         entity.attackEntityFrom(AVALANCHE, energy < SLOW ? damage / 2 : damage);
     }
 }

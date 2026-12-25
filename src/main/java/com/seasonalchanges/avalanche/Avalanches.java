@@ -165,10 +165,14 @@ public class Avalanches {
     }
 
     static Best steepest(SnowGround ground, int x, int z) {
+        return steepest(ground, x, z, SEARCH, SAMPLE);
+    }
+
+    static Best steepest(SnowGround ground, int x, int z, int search, int sample) {
         Best best = new Best(x, z, 0);
-        for (int dx = -SEARCH; dx <= SEARCH; dx += SAMPLE) {
-            for (int dz = -SEARCH; dz <= SEARCH; dz += SAMPLE) {
-                if (dx * dx + dz * dz > SEARCH * SEARCH) continue;
+        for (int dx = -search; dx <= search; dx += sample) {
+            for (int dz = -search; dz <= search; dz += sample) {
+                if (dx * dx + dz * dz > search * search) continue;
                 float score = SlopeRisk.score(ground, x + dx, z + dz);
                 if (score > best.score) best = new Best(x + dx, z + dz, score);
             }

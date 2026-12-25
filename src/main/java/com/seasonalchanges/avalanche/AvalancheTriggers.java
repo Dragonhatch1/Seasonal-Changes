@@ -3,6 +3,7 @@ package com.seasonalchanges.avalanche;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
@@ -46,6 +47,11 @@ public class AvalancheTriggers {
     /** How far under the surface something can happen and still shake it. */
     private static final int BLAST_DEPTH = 16;
     private static final int DIG_DEPTH = 2;
+    /** How far round where a snowball lands a slope is looked for, and the spacing of the columns sampled. */
+    private static final int SNOWBALL_SEARCH = 4;
+    private static final int SNOWBALL_SAMPLE = 2;
+    /** The chance a snowball sets off a fully unstable slope. */
+    private static final float SNOWBALL_CHANCE = 0.08F;
 
     private static final String LAST_X = "seasonalchangesWalkX";
     private static final String LAST_Z = "seasonalchangesWalkZ";
@@ -132,6 +138,33 @@ public class AvalancheTriggers {
         int height = ground.ground(event.x, event.z);
         if (height == SnowGround.WALL || event.y < height - DIG_DEPTH) return;
         disturb((WorldServer) world, ground, (EntityPlayerMP) player, event.x, event.z, DIGGING);
+    }
+
+    /**
+     * A snowball landing on a slope, which counts however far off it was thrown from. Only players' count, so snow
+     * golems do not bring slopes down.
+     */
+    public static void snowball(World world, EntityLivingBase thrower, int x, int y, int z) {
+        if (!Config.avalancheEnabled || !(world instanceof WorldServer)
+            || world.provider.dimensionId != 0
+            || !(thrower instanceof EntityPlayerMP)
+            || thrower instanceof FakePlayer
+            || !Avalanches.roomFor(x, z)) return;
+
+        // Rolled first: the score is never more than 1, and costs far more to find.
+        float chance = SNOWBALL_CHANCE;
+        float roll = world.rand.nextFloat();
+        if (roll >= chance) return;
+
+        SnowGround ground = new WorldSnowGround(world);
+        int height = ground.ground(x, z);
+        if (height == SnowGround.WALL || y < height - DIG_DEPTH) return;
+        // A ball thrown at a ridge often lands on its flat top, just back from where it would break.
+        Avalanches.Best best = Avalanches.steepest(ground, x, z, SNOWBALL_SEARCH, SNOWBALL_SAMPLE);
+        if (best.score >= Avalanches.UNSTABLE && roll < chance * best.score) {
+            Avalanches
+                .start((WorldServer) world, best.x, best.z, Config.avalancheWarningTicks, (EntityPlayerMP) thrower);
+        }
     }
 
     /** Only queued here: the blocks have not been destroyed yet. */
