@@ -17,6 +17,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 
 import org.lwjgl.opengl.GL11;
 
+import com.seasonalchanges.Config;
 import com.seasonalchanges.avalanche.AvalancheMessage;
 import com.seasonalchanges.avalanche.AvalancheView;
 import com.seasonalchanges.avalanche.Burial;
@@ -34,12 +35,21 @@ public class AvalancheClient {
     private static final double BURIED = 0.4;
     private static final double WADING = 0.7;
 
-    /** Ticks the meter stays up without news. */
+    /** Ticks the noise stays up without news. */
     private static final int NOISE_TICKS = 20;
     private static final int METER_WIDTH = 60;
+    /** Pixels each ripple reaches above and below the crosshair, from the nearest out. */
+    private static final int[] RIPPLES = { 4, 5, 6, 7 };
+    /** White while quiet, orange once a slope can hear, red towards the loudest. */
+    private static final int[] RIPPLE_COLOURS = { 0xFFFFFF, 0xFFFFFF, 0xFF9922, 0xFF4422 };
+    /** Pixels from the crosshair to the nearest ripple, and between one and the next. */
+    private static final int NEAREST_RIPPLE = 12;
+    private static final int RIPPLE_SPACING = 5;
     /** The level a slope can hear from, as on the server. */
     private static final int LOUD = 60;
     private static final int LOUDEST_NOISE = 100;
+    /** The noise each ripple starts at, and where the last is full: two while quiet, two once a slope can hear. */
+    private static final int[] RIPPLE_NOISE = { 0, LOUD / 2, LOUD, (LOUD + LOUDEST_NOISE) / 2, LOUDEST_NOISE };
 
     /** Ticks without news after which an avalanche is forgotten. */
     private static final int SILENT_TICKS = 40;
@@ -120,15 +130,23 @@ public class AvalancheClient {
         }
     }
 
-    /** The noise meter, above the cold meter beside the hotbar, while there is noise and snow about. */
+    /** The noise, in the style the player chose, while there is noise and snow about. */
     @SubscribeEvent
     public void onHud(RenderGameOverlayEvent.Post event) {
-        if (event.type != RenderGameOverlayEvent.ElementType.ALL || noise == null
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || !Config.avalancheShowNoise
+            || noise == null
             || noise.noise <= 0
             || noiseAge >= NOISE_TICKS) return;
 
-        int left = event.resolution.getScaledWidth() / 2 + 97;
-        int bottom = event.resolution.getScaledHeight() - 23;
+        int width = event.resolution.getScaledWidth();
+        int height = event.resolution.getScaledHeight();
+        if (Config.avalancheNoiseBar) bar(width / 2 + 97, height - 23);
+        else ripples(width / 2, height / 2);
+        GL11.glColor4f(1, 1, 1, 1);
+    }
+
+    /** The noise as a bar, above the cold meter beside the hotbar. */
+    private void bar(int left, int bottom) {
         int filled = Math.round(METER_WIDTH * noise.noise / LOUDEST_NOISE);
         int mark = left + METER_WIDTH * LOUD / LOUDEST_NOISE;
         // White while quiet, red once a slope can hear it.
@@ -138,7 +156,39 @@ public class AvalancheClient {
         Gui.drawRect(left, bottom - 5, left + filled, bottom, colour);
         Gui.drawRect(mark, bottom - 6, mark + 1, bottom + 1, 0xFFFFCC00);
         Minecraft.getMinecraft().fontRenderer.drawStringWithShadow("Noise", left, bottom - 16, 0xFFFFFF);
-        GL11.glColor4f(1, 1, 1, 1);
+    }
+
+    /** The noise as ripples either side of the crosshair, which is at this point. */
+    private void ripples(int x, int y) {
+        for (int i = 0; i < RIPPLES.length; i++) {
+            int from = RIPPLE_NOISE[i];
+            float share = Math.min(1, (noise.noise - from) / (RIPPLE_NOISE[i + 1] - from));
+            if (share <= 0) break;
+            // Each fades in over its share of the noise.
+            float alpha = 0.3F + 0.7F * share;
+            ripple(x + 1, y + 1, i, Math.round(alpha * 0.7F * 255) << 24);
+            ripple(x, y, i, Math.round(alpha * 255) << 24 | RIPPLE_COLOURS[i]);
+        }
+    }
+
+    /** One pair of brackets around a point, their ends bent in towards it. */
+    private static void ripple(int x, int y, int index, int colour) {
+        int reach = RIPPLES[index];
+        int bent = index > 1 ? 2 : 1;
+        int straight = reach - bent - 1;
+        int away = NEAREST_RIPPLE + index * RIPPLE_SPACING;
+        for (int side = -1; side <= 1; side += 2) {
+            column(x + side * away, y - straight, y + straight, colour);
+            column(x + side * (away - 1), y - reach + 1, y - straight - 1, colour);
+            column(x + side * (away - 1), y + straight + 1, y + reach - 1, colour);
+            column(x + side * (away - 2), y - reach, y - reach, colour);
+            column(x + side * (away - 2), y + reach, y + reach, colour);
+        }
+    }
+
+    /** A line one pixel wide, both ends included. */
+    private static void column(int x, int top, int bottom, int colour) {
+        Gui.drawRect(x, top, x + 1, bottom + 1, colour);
     }
 
     private void slow(EntityClientPlayerMP player) {

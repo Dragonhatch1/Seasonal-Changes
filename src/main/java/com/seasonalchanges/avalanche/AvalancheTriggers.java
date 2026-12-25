@@ -118,7 +118,7 @@ public class AvalancheTriggers {
         disturb(world, ground, player, x, z, 1);
     }
 
-    /** Fades a player's noise, adds their footsteps, shows them the meter and rolls whether a slope above hears. */
+    /** Fades a player's noise, adds their footsteps, shows it to them and rolls whether a slope above hears. */
     private static void listen(WorldServer world, EntityPlayerMP player, Entity standing, boolean moved) {
         NBTTagCompound data = player.getEntityData();
         float noise = Noise.add(data.getFloat(NOISE), -Noise.FADE);
@@ -134,7 +134,7 @@ public class AvalancheTriggers {
         int z = MathHelper.floor_double(player.posZ);
         SnowGround ground = new WorldSnowGround(world);
         boolean shown = noise > 0 && Noise.snowAbout(ground, x, z);
-        // Sent once more on going quiet, to clear the meter.
+        // Sent once more on going quiet, to clear the display.
         if (shown || data.getBoolean(NOISE_SHOWN)) {
             Blizzard.send(new NoiseMessage(shown ? noise : 0), player);
         }

@@ -32,6 +32,8 @@ public class ConfigScreen extends GuiConfig {
         return Arrays.<IConfigElement>asList(
             new ConfigElement(snowflakes),
             new ConfigElement(Config.layerOverrideProperty()),
-            new ConfigElement(layerTicks));
+            new ConfigElement(layerTicks),
+            new ConfigElement(Config.showNoiseProperty()),
+            new ConfigElement(Config.noiseStyleProperty()));
     }
 }

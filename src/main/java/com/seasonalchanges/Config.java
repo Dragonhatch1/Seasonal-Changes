@@ -64,6 +64,9 @@ public final class Config {
     public static int avalancheNaturalChancePercent = 2;
     public static int avalanchePlayerChancePercent = 8;
     public static int avalancheNoiseChancePercent = 15;
+    /** Client only: whether a player's noise is shown, and whether as the bar rather than the ripples. */
+    public static boolean avalancheShowNoise = true;
+    public static boolean avalancheNoiseBar = false;
     public static boolean avalancheExplosions = true;
     public static int avalancheWarningTicks = 30;
     public static int avalancheMinReleaseColumns = 12;
@@ -76,6 +79,9 @@ public final class Config {
     public static int avalancheBudgetMillis = 10;
     public static boolean avalancheDamage = true;
     public static int avalancheBuriedSecondsToFreeze = 30;
+
+    private static final String NOISE_RIPPLES = "ripples";
+    private static final String NOISE_BAR = "bar";
 
     private static Configuration configuration;
 
@@ -384,7 +390,8 @@ public final class Config {
             avalancheNoiseChancePercent,
             0,
             100,
-            "Chance that a player at the loudest sets off a fully unstable slope above them, each half second. 0 turns the noise meter off.");
+            "Chance that a player at the loudest sets off a fully unstable slope above them, each half second. 0 turns noise off altogether.");
+        readNoiseDisplay();
         avalancheExplosions = configuration
             .getBoolean("explosions", "avalanche", avalancheExplosions, "Whether explosions set off avalanches.");
         avalancheWarningTicks = configuration.getInt(
@@ -486,6 +493,35 @@ public final class Config {
         return property;
     }
 
+    public static Property showNoiseProperty() {
+        Property property = configuration.get(
+            "avalanche",
+            "showNoise",
+            true,
+            "Whether the noise you make near snow is shown on screen. Avalanches hear it either way. Set on each player's own computer.");
+        property.setLanguageKey("seasonalchanges.config.showNoise");
+        return property;
+    }
+
+    public static Property noiseStyleProperty() {
+        Property property = configuration.get(
+            "avalanche",
+            "noiseStyle",
+            NOISE_RIPPLES,
+            "How noise is shown: ripples (either side of the crosshair) or bar (beside the hotbar). Set on each player's own computer.",
+            new String[] { NOISE_RIPPLES, NOISE_BAR });
+        property.setLanguageKey("seasonalchanges.config.noiseStyle");
+        return property;
+    }
+
+    private static void readNoiseDisplay() {
+        avalancheShowNoise = showNoiseProperty().getBoolean();
+        // Anything unknown is taken as the ripples.
+        avalancheNoiseBar = NOISE_BAR.equalsIgnoreCase(
+            noiseStyleProperty().getString()
+                .trim());
+    }
+
     private static void readLayerOverride() {
         blizzardOverrideLayerInterval = layerOverrideProperty().getBoolean();
         blizzardOverrideLayerIntervalTicks = Math.max(100, Math.min(12000, layerOverrideTicksProperty().getInt()));
@@ -495,6 +531,7 @@ public final class Config {
     public static void applyClientSettings() {
         blizzardSnowflakes = Math.max(0, Math.min(4000, snowflakesProperty().getInt()));
         readLayerOverride();
+        readNoiseDisplay();
         if (configuration.hasChanged()) {
             configuration.save();
         }

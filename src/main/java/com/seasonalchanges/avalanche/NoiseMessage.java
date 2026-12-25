@@ -5,7 +5,7 @@ import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 
-/** Server to client: how much noise this player is making, for the meter. */
+/** Server to client: how much noise this player is making, to be shown to them. */
 public class NoiseMessage implements IMessage {
 
     private float noise;

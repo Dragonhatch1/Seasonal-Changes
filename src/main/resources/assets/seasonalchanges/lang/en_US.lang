@@ -9,3 +9,5 @@ death.attack.seasonalavalanche=%1$s was swept away by an avalanche
 seasonalchanges.config.snowflakes=Snowflakes on screen
 seasonalchanges.config.overrideLayerInterval=Override snow layer interval
 seasonalchanges.config.overrideLayerIntervalTicks=Override interval (ticks)
+seasonalchanges.config.showNoise=Show noise
+seasonalchanges.config.noiseStyle=Noise style
