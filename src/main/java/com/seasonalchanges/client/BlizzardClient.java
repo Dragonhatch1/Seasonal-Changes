@@ -63,6 +63,7 @@ public class BlizzardClient {
     private float fog;
     private float lastFog;
     private float shelter;
+    private boolean outOfWind;
     private boolean cold;
     private int skyLight;
     private int ticks;
@@ -108,6 +109,7 @@ public class BlizzardClient {
             double headY = player.boundingBox.minY + 1.62;
             int y = MathHelper.floor_double(headY);
             shelter = Shelter.at(world, player.posX, headY, player.posZ, BlizzardView.windAngle);
+            outOfWind = Shelter.outOfWind(world, player.posX, headY, player.posZ, BlizzardView.windAngle);
             cold = world.func_147478_e(x, y, z, false);
             skyLight = world.getSavedLightValue(EnumSkyBlock.Sky, x, Math.min(255, Math.max(0, y)), z);
         }
@@ -142,7 +144,7 @@ public class BlizzardClient {
 
     /** Shoves the player downwind. Done here, since players move on their own computer. */
     private void push(EntityClientPlayerMP player) {
-        if (!cold || player.capabilities.isFlying || player.isRiding() || player.isInWater()) return;
+        if (!cold || outOfWind || player.capabilities.isFlying || player.isRiding() || player.isInWater()) return;
 
         double push = storm * ColdMeter.exposure(shelter, skyLight)
             * BlizzardView.windSpeed

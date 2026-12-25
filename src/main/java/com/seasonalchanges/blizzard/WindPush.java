@@ -49,7 +49,8 @@ public final class WindPush {
             int y = Math.max(0, Math.min(255, MathHelper.floor_double(headY)));
             // Sky light first: it rules out the mobs underground and indoors most cheaply.
             int skyLight = world.getSavedLightValue(EnumSkyBlock.Sky, x, y, z);
-            if (skyLight == 0 || !world.func_147478_e(x, y, z, false)) continue;
+            if (skyLight == 0 || !world.func_147478_e(x, y, z, false)
+                || Shelter.outOfWind(world, entity.posX, headY, entity.posZ, windAngle)) continue;
 
             float exposure = ColdMeter
                 .exposure(Shelter.at(world, entity.posX, headY, entity.posZ, windAngle), skyLight);

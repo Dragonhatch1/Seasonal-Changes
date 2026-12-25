@@ -123,8 +123,9 @@ Expect some full meltwater blocks to freeze to ice in cold biomes. That is vanil
 
 **Shelter**, 0 (exposed) to 1 (sheltered), recalculated every 10 ticks and cached:
 - Roof: `getPrecipitationHeight(x, z)` is above the head.
-- Windbreak: solid blocks within 6 blocks upwind at head height.
+- Windbreak: solid blocks within 4 blocks upwind at head height.
 - Roof and windbreak = 1. Either one alone = 0.5.
+- The wind's push (not the cold) stops completely behind a wall within 4 blocks, or behind high ground up to 64 blocks upwind that rises at least 1 block per 4 of distance (`Shelter.outOfWind`).
 
 **Wind**
 - Local player: small push each client tick, times intensity and exposure. Weaker when sneaking, none when flying in creative, riding or in water.
