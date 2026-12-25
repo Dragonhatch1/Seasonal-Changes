@@ -3,7 +3,9 @@ package com.seasonalchanges.avalanche;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.passive.EntityHorse;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
@@ -11,10 +13,13 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.world.ExplosionEvent;
 
 import com.seasonalchanges.Config;
+import com.seasonalchanges.avalanche.Avalanches.Best;
 import com.seasonalchanges.blizzard.Blizzard;
 
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -22,8 +27,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
- * What sets slopes off without the command: players walking and digging on them, explosions near them, and now and then
- * a blizzard by itself. Register on both the FML and the Forge bus.
+ * What sets slopes off without the command: players walking and digging on them or making a noise below them,
+ * explosions near them, and now and then a blizzard by itself. Register on both the FML and the Forge bus.
  */
 public class AvalancheTriggers {
 
@@ -55,6 +60,8 @@ public class AvalancheTriggers {
 
     private static final String LAST_X = "seasonalchangesWalkX";
     private static final String LAST_Z = "seasonalchangesWalkZ";
+    private static final String NOISE = "seasonalchangesNoise";
+    private static final String NOISE_SHOWN = "seasonalchangesNoiseShown";
 
     /** Explosions waiting to be looked at, as x, y and z. */
     private static final Deque<int[]> explosions = new ArrayDeque<int[]>();
@@ -94,8 +101,11 @@ public class AvalancheTriggers {
         double dz = player.posZ - data.getDouble(LAST_Z);
         data.setDouble(LAST_X, player.posX);
         data.setDouble(LAST_Z, player.posZ);
-        if (dx * dx + dz * dz < WALKED || !player.onGround || player.capabilities.isFlying || !player.isEntityAlive())
-            return;
+        boolean moved = dx * dx + dz * dz >= WALKED && !player.capabilities.isFlying && player.isEntityAlive();
+        // On a horse it is the horse that stands on the ground, and the rider is well above it.
+        Entity standing = player.ridingEntity instanceof EntityHorse ? player.ridingEntity : player;
+        listen(world, player, standing, moved);
+        if (!moved || !standing.onGround) return;
 
         int x = MathHelper.floor_double(player.posX);
         int z = MathHelper.floor_double(player.posZ);
@@ -103,9 +113,67 @@ public class AvalancheTriggers {
         int height = ground.ground(x, z);
         if (height == SnowGround.WALL) return;
         // On the slope itself, not in a cave under it or up a tree over it.
-        double feet = player.boundingBox.minY;
+        double feet = standing.boundingBox.minY;
         if (feet < height - 0.1 || feet > height + ground.snow(x, z) / 8.0 + 1) return;
         disturb(world, ground, player, x, z, 1);
+    }
+
+    /** Fades a player's noise, adds their footsteps, shows them the meter and rolls whether a slope above hears. */
+    private static void listen(WorldServer world, EntityPlayerMP player, Entity standing, boolean moved) {
+        NBTTagCompound data = player.getEntityData();
+        float noise = Noise.add(data.getFloat(NOISE), -Noise.FADE);
+        // Hooves are loud at any pace. Sneaking on foot is silent.
+        if (moved && standing != player) noise = Noise.add(noise, Noise.RIDING);
+        else if (moved && !player.isSneaking()) {
+            noise = Noise.add(noise, player.isSprinting() ? Noise.SPRINTING : Noise.WALKING);
+        }
+        if (Config.avalancheNoiseChancePercent == 0 || !player.isEntityAlive()) noise = 0;
+        data.setFloat(NOISE, noise);
+
+        int x = MathHelper.floor_double(player.posX);
+        int z = MathHelper.floor_double(player.posZ);
+        SnowGround ground = new WorldSnowGround(world);
+        boolean shown = noise > 0 && Noise.snowAbout(ground, x, z);
+        // Sent once more on going quiet, to clear the meter.
+        if (shown || data.getBoolean(NOISE_SHOWN)) {
+            Blizzard.send(new NoiseMessage(shown ? noise : 0), player);
+        }
+        data.setBoolean(NOISE_SHOWN, shown);
+        if (!shown) return;
+
+        // Rolled first: the search is by far the costliest part.
+        float chance = Config.avalancheNoiseChancePercent / 100F * Noise.loudness(noise);
+        float roll = world.rand.nextFloat();
+        if (roll >= chance) return;
+        // Under a roof or in a cave the noise does not get out.
+        int height = ground.ground(x, z);
+        double feet = standing.boundingBox.minY;
+        if (height == SnowGround.WALL || feet < height - 0.1) return;
+        Best best = Noise.above(ground, x, z, feet);
+        if (best != null && roll < chance * best.score) {
+            Avalanches.start(world, best.x, best.z, Config.avalancheWarningTicks, player);
+        }
+    }
+
+    /** Adds to the noise of a player in the overworld. Heard at the next look at them. */
+    private static void noise(Object entity, float more) {
+        if (!Config.avalancheEnabled || !(entity instanceof EntityPlayerMP) || entity instanceof FakePlayer) return;
+        EntityPlayerMP player = (EntityPlayerMP) entity;
+        if (player.dimension != 0) return;
+        NBTTagCompound data = player.getEntityData();
+        data.setFloat(NOISE, Noise.add(data.getFloat(NOISE), more));
+    }
+
+    @SubscribeEvent
+    public void onJump(LivingEvent.LivingJumpEvent event) {
+        // A horse jumps for its rider.
+        if (event.entityLiving instanceof EntityHorse) noise(event.entityLiving.riddenByEntity, Noise.HORSE_JUMPING);
+        else noise(event.entityLiving, event.entityLiving.isSneaking() ? Noise.SNEAK_JUMPING : Noise.JUMPING);
+    }
+
+    @SubscribeEvent
+    public void onFall(LivingFallEvent event) {
+        noise(event.entityLiving, Noise.landing(event.distance));
     }
 
     /** Rolls whether what a player does sets off the column, with the square of its score. */
@@ -133,6 +201,7 @@ public class AvalancheTriggers {
             || world.provider.dimensionId != 0
             || !(player instanceof EntityPlayerMP)
             || player instanceof FakePlayer) return;
+        noise(player, Noise.DIGGING);
 
         SnowGround ground = new WorldSnowGround(world);
         int height = ground.ground(event.x, event.z);
@@ -160,7 +229,7 @@ public class AvalancheTriggers {
         int height = ground.ground(x, z);
         if (height == SnowGround.WALL || y < height - DIG_DEPTH) return;
         // A ball thrown at a ridge often lands on its flat top, just back from where it would break.
-        Avalanches.Best best = Avalanches.steepest(ground, x, z, SNOWBALL_SEARCH, SNOWBALL_SAMPLE);
+        Best best = Avalanches.steepest(ground, x, z, SNOWBALL_SEARCH, SNOWBALL_SAMPLE);
         if (best.score >= Avalanches.UNSTABLE && roll < chance * best.score) {
             Avalanches
                 .start((WorldServer) world, best.x, best.z, Config.avalancheWarningTicks, (EntityPlayerMP) thrower);
@@ -199,7 +268,7 @@ public class AvalancheTriggers {
         SnowGround ground = new WorldSnowGround(world);
         int height = ground.ground(at[0], at[2]);
         if (height == SnowGround.WALL || at[1] < height - BLAST_DEPTH) return;
-        Avalanches.Best best = Avalanches.steepest(ground, at[0], at[2]);
+        Best best = Avalanches.steepest(ground, at[0], at[2]);
         if (best.score >= Avalanches.UNSTABLE) Avalanches.start(world, best.x, best.z, EXPLOSION_WARNING, null);
     }
 

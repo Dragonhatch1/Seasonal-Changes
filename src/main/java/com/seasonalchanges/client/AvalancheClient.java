@@ -10,8 +10,12 @@ import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.entity.EntityClientPlayerMP;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+
+import org.lwjgl.opengl.GL11;
 
 import com.seasonalchanges.avalanche.AvalancheMessage;
 import com.seasonalchanges.avalanche.AvalancheView;
@@ -29,6 +33,13 @@ public class AvalancheClient {
     /** What is left of horizontal motion each tick, under the snow and with the legs in it. */
     private static final double BURIED = 0.4;
     private static final double WADING = 0.7;
+
+    /** Ticks the meter stays up without news. */
+    private static final int NOISE_TICKS = 20;
+    private static final int METER_WIDTH = 60;
+    /** The level a slope can hear from, as on the server. */
+    private static final int LOUD = 60;
+    private static final int LOUDEST_NOISE = 100;
 
     /** Ticks without news after which an avalanche is forgotten. */
     private static final int SILENT_TICKS = 40;
@@ -58,6 +69,8 @@ public class AvalancheClient {
     private World world;
     private AvalancheView.Carried carried;
     private int age;
+    private AvalancheView.Heard noise;
+    private int noiseAge;
 
     @SubscribeEvent
     public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
@@ -88,6 +101,11 @@ public class AvalancheClient {
             age = 0;
         } else if (age < CARRY_TICKS) age++;
 
+        if (AvalancheView.noise != noise) {
+            noise = AvalancheView.noise;
+            noiseAge = 0;
+        } else if (noiseAge < NOISE_TICKS) noiseAge++;
+
         hear(minecraft);
         rumble(minecraft, player);
         powder(minecraft, player);
@@ -100,6 +118,27 @@ public class AvalancheClient {
             player.motionX = motion[0];
             player.motionZ = motion[1];
         }
+    }
+
+    /** The noise meter, above the cold meter beside the hotbar, while there is noise and snow about. */
+    @SubscribeEvent
+    public void onHud(RenderGameOverlayEvent.Post event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || noise == null
+            || noise.noise <= 0
+            || noiseAge >= NOISE_TICKS) return;
+
+        int left = event.resolution.getScaledWidth() / 2 + 97;
+        int bottom = event.resolution.getScaledHeight() - 23;
+        int filled = Math.round(METER_WIDTH * noise.noise / LOUDEST_NOISE);
+        int mark = left + METER_WIDTH * LOUD / LOUDEST_NOISE;
+        // White while quiet, red once a slope can hear it.
+        int colour = noise.noise > LOUD ? 0xFFFF5533 : 0xFFDDDDDD;
+
+        Gui.drawRect(left - 1, bottom - 6, left + METER_WIDTH + 1, bottom + 1, 0xC0000000);
+        Gui.drawRect(left, bottom - 5, left + filled, bottom, colour);
+        Gui.drawRect(mark, bottom - 6, mark + 1, bottom + 1, 0xFFFFCC00);
+        Minecraft.getMinecraft().fontRenderer.drawStringWithShadow("Noise", left, bottom - 16, 0xFFFFFF);
+        GL11.glColor4f(1, 1, 1, 1);
     }
 
     private void slow(EntityClientPlayerMP player) {

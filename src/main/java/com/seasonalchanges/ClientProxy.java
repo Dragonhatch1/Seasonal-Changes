@@ -17,8 +17,11 @@ public class ClientProxy extends CommonProxy {
             .bus()
             .register(blizzard);
         MinecraftForge.EVENT_BUS.register(blizzard);
+        AvalancheClient avalanche = new AvalancheClient();
+        // The noise meter is drawn from a Forge event.
+        MinecraftForge.EVENT_BUS.register(avalanche);
         FMLCommonHandler.instance()
             .bus()
-            .register(new AvalancheClient());
+            .register(avalanche);
     }
 }

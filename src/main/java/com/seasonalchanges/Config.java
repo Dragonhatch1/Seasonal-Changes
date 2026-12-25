@@ -63,6 +63,7 @@ public final class Config {
     public static boolean avalancheEnabled = true;
     public static int avalancheNaturalChancePercent = 2;
     public static int avalanchePlayerChancePercent = 8;
+    public static int avalancheNoiseChancePercent = 15;
     public static boolean avalancheExplosions = true;
     public static int avalancheWarningTicks = 30;
     public static int avalancheMinReleaseColumns = 12;
@@ -377,6 +378,13 @@ public final class Config {
             0,
             100,
             "Chance that a player walking or digging on a fully unstable slope sets it off, each time it is checked.");
+        avalancheNoiseChancePercent = configuration.getInt(
+            "noiseChancePercent",
+            "avalanche",
+            avalancheNoiseChancePercent,
+            0,
+            100,
+            "Chance that a player at the loudest sets off a fully unstable slope above them, each half second. 0 turns the noise meter off.");
         avalancheExplosions = configuration
             .getBoolean("explosions", "avalanche", avalancheExplosions, "Whether explosions set off avalanches.");
         avalancheWarningTicks = configuration.getInt(

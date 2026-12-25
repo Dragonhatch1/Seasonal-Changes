@@ -37,6 +37,19 @@ public final class AvalancheView {
         }
     }
 
+    /** A noise level sent. A new object for each message, so that the client can tell how old it is. */
+    public static final class Heard {
+
+        public final float noise;
+
+        Heard(float noise) {
+            this.noise = noise;
+        }
+    }
+
+    /** The last noise level sent, or null. */
+    public static volatile Heard noise;
+
     /** The last push sent, or null. */
     public static volatile Carried carried;
 
@@ -47,6 +60,7 @@ public final class AvalancheView {
 
     public static void reset() {
         carried = null;
+        noise = null;
         news.clear();
     }
 }

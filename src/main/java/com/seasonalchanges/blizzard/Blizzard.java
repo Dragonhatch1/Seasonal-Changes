@@ -14,6 +14,7 @@ import com.seasonalchanges.Config;
 import com.seasonalchanges.Season;
 import com.seasonalchanges.avalanche.AvalancheMessage;
 import com.seasonalchanges.avalanche.CarriedMessage;
+import com.seasonalchanges.avalanche.NoiseMessage;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -107,6 +108,7 @@ public class Blizzard {
         network.registerMessage(ColdMessage.Handler.class, ColdMessage.class, 1, Side.CLIENT);
         network.registerMessage(CarriedMessage.Handler.class, CarriedMessage.class, 2, Side.CLIENT);
         network.registerMessage(AvalancheMessage.Handler.class, AvalancheMessage.class, 3, Side.CLIENT);
+        network.registerMessage(NoiseMessage.Handler.class, NoiseMessage.class, 4, Side.CLIENT);
     }
 
     /**

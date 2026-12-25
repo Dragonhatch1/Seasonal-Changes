@@ -157,7 +157,7 @@ public class Avalanches {
         final int z;
         final float score;
 
-        private Best(int x, int z, float score) {
+        Best(int x, int z, float score) {
             this.x = x;
             this.z = z;
             this.score = score;
