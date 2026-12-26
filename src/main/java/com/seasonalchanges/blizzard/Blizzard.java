@@ -59,6 +59,10 @@ public class Blizzard {
 
         /** Ticks of melting weather so far, which snowmelt is timed by. See {@link SnowMelt}. */
         long meltTicks;
+        /** How far winter's snow has built up, from 0 to 1. See {@link SnowDepth#floor}. */
+        double snowBuildup;
+        /** The time of day clock when the build-up was last moved on, or -1 before the first time. */
+        long seasonTime = -1;
 
         /** Ticks between snow layers on a column: the rolled time, unless the config overrides it. */
         int layerTicks() {
@@ -84,6 +88,8 @@ public class Blizzard {
             int ticks = tag.getInteger("layerTicks");
             rolledLayerTicks = ticks >= MIN_LAYER_TICKS && ticks <= MAX_LAYER_TICKS ? ticks : MAX_LAYER_TICKS;
             meltTicks = tag.getLong("meltTicks");
+            snowBuildup = tag.getDouble("snowBuildup");
+            seasonTime = tag.hasKey("seasonTime") ? tag.getLong("seasonTime") : -1;
         }
 
         @Override
@@ -98,6 +104,8 @@ public class Blizzard {
             tag.setFloat("windSpeed", windSpeed);
             tag.setInteger("layerTicks", rolledLayerTicks);
             tag.setLong("meltTicks", meltTicks);
+            tag.setDouble("snowBuildup", snowBuildup);
+            tag.setLong("seasonTime", seasonTime);
         }
     }
 

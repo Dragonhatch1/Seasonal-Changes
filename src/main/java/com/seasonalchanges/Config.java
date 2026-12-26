@@ -54,9 +54,14 @@ public final class Config {
     public static int blizzardSecondsToFreeze = 90;
 
     public static boolean seasonWinter = false;
-    public static int seasonWinterLayerIntervalTicks = 12000;
+    public static int seasonWinterLayerIntervalTicks = 250000;
+    public static int seasonWinterLengthMinecraftDays = 30;
+    public static int seasonWinterLengthRealDays = 7;
+    public static int seasonThawHours = 48;
     public static boolean blizzardMeltEnabled = true;
     public static int blizzardMeltIntervalTicks = 24000;
+    public static int blizzardMeltWinterIntervalTicks = 72000;
+    public static int blizzardMeltSummerIntervalTicks = 12000;
     public static int blizzardMeltWaterPercent = 100;
     public static int blizzardMeltMaxWaitingCells = 2000;
 
@@ -321,27 +326,63 @@ public final class Config {
             "winter",
             "season",
             seasonWinter,
-            "PLACEHOLDER until the mod has seasons: whether it is winter. In winter thunderstorms come as blizzards, snow does not melt, and ordinary snowfall slowly piles up. Otherwise there are no blizzards, and deep snow melts into water in clear daytime weather.");
+            "PLACEHOLDER until the mod has seasons: whether it is winter. In winter thunderstorms come as blizzards, snow does not melt, and ordinary snowfall slowly piles up. Otherwise there are no blizzards, and the snow built up over winter thaws away.");
         seasonWinterLayerIntervalTicks = configuration.getInt(
             "winterLayerIntervalTicks",
             "season",
             seasonWinterLayerIntervalTicks,
             1,
             1728000,
-            "Ticks of ordinary winter snowfall between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second.");
+            "Ticks of ordinary winter snowfall between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second. This is for a winter of 7 real days and a layer cap of 8: it is scaled automatically to the winter length below and blizzard.snow maxLayers, so changing those needs no change here.");
+
+        seasonWinterLengthMinecraftDays = configuration.getInt(
+            "singleplayerWinterLengthDays",
+            "season",
+            seasonWinterLengthMinecraftDays,
+            1,
+            10000,
+            "Single player and LAN worlds: how long winter is, in Minecraft days (20 minutes each). Sleeping passes days too.");
+        seasonWinterLengthRealDays = configuration.getInt(
+            "serverWinterLengthDays",
+            "season",
+            seasonWinterLengthRealDays,
+            1,
+            365,
+            "Dedicated servers: how long winter is, in real life days of the server running.");
+        seasonThawHours = configuration.getInt(
+            "thawHours",
+            "season",
+            seasonThawHours,
+            1,
+            10000,
+            "Hours of server running time after winter for that depth to fall back again.");
 
         blizzardMeltEnabled = configuration.getBoolean(
             "enabled",
             "blizzard.melt",
             blizzardMeltEnabled,
-            "Whether snow two or more layers deep melts into water outside winter.");
+            "Whether snow melts. In winter it only settles, down to a depth that rises as winter goes on, and leaves no water.");
         blizzardMeltIntervalTicks = configuration.getInt(
             "intervalTicks",
             "blizzard.melt",
             blizzardMeltIntervalTicks,
             1,
             1728000,
-            "Ticks of melting weather between picks of each column, each pick melting its top cell of snow. 20 ticks = 1 second.");
+            "Ticks of melting weather it takes a column to lose a layer of snow in spring, while winter's snow thaws. 20 ticks = 1 second.");
+        blizzardMeltWinterIntervalTicks = configuration.getInt(
+            "winterIntervalTicks",
+            "blizzard.melt",
+            blizzardMeltWinterIntervalTicks,
+            1,
+            1728000,
+            "The same, in winter.");
+        blizzardMeltSummerIntervalTicks = configuration.getInt(
+            "summerIntervalTicks",
+            "blizzard.melt",
+            blizzardMeltSummerIntervalTicks,
+            1,
+            1728000,
+            "The same, once the thaw is over.");
         blizzardMeltWaterPercent = configuration.getInt(
             "waterPercent",
             "blizzard.melt",

@@ -139,12 +139,40 @@ public class SnowDepthTest {
     }
 
     @Test
-    public void leavesSingleLayersAndBareGround() {
-        assertEquals(-1, meltingCell("#1", 1));
+    public void findsSingleLayersButNotBareGround() {
+        assertEquals(1, meltingCell("#1", 1));
         assertEquals(-1, meltingCell("#", 1));
         assertEquals(-1, meltingCell("#ww", 3));
-        assertEquals(-1, meltingCell("#1w", 3));
+        assertEquals(1, meltingCell("#1w", 3));
         assertEquals(-1, meltingCell("ww", 2));
+    }
+
+    @Test
+    public void theFloorRisesThroughWinter() {
+        assertEquals(1, SnowDepth.floor(true, 0));
+        assertEquals(0, SnowDepth.floor(false, 0));
+        assertEquals(3, SnowDepth.floor(true, 0.5));
+        assertEquals(2, SnowDepth.floor(false, 0.5));
+        assertEquals(6, SnowDepth.floor(true, 1));
+        assertEquals(4, SnowDepth.floor(false, 1));
+    }
+
+    @Test
+    public void buildupRisesInWinterAndFallsInTheThaw() {
+        assertEquals(0.6, SnowDepth.buildup(0.5, true, 1, 10, 5), 1.0E-9);
+        assertEquals(0.3, SnowDepth.buildup(0.5, false, 1, 10, 5), 1.0E-9);
+        assertEquals(1, SnowDepth.buildup(1, true, 1, 10, 5), 0);
+        assertEquals(0, SnowDepth.buildup(0, false, 1, 10, 5), 0);
+    }
+
+    @Test
+    public void winterSnowfallFollowsTheWinterLengthAndCap() {
+        long week = 7 * SnowDepth.TICKS_PER_REAL_DAY;
+        assertEquals(250000, SnowDepth.winterLayerInterval(250000, week, 8));
+        assertEquals(500000, SnowDepth.winterLayerInterval(250000, 2 * week, 8));
+        assertEquals(125000, SnowDepth.winterLayerInterval(250000, week, 16));
+        assertEquals(375000, SnowDepth.winterLayerInterval(250000, 3 * week, 16));
+        assertEquals(1, SnowDepth.winterLayerInterval(1, 1, 160));
     }
 
     @Test

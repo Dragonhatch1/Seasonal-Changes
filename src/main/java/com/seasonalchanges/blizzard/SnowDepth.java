@@ -33,6 +33,8 @@ public final class SnowDepth {
 
     /** Layers in a full block of snow. */
     private static final int LAYERS = 8;
+    static final long TICKS_PER_MINECRAFT_DAY = 24000;
+    static final long TICKS_PER_REAL_DAY = 24 * 60 * 60 * 20;
     /** Snow this deep stops the wind: more than half a block. */
     private static final int WINDBREAK_LAYERS = 5;
 
@@ -45,9 +47,45 @@ public final class SnowDepth {
     private static final float SCOUR_ADD = 0.25F;
     private static final float SCOUR_REMOVE = 0.1F;
 
+    /** Below this biome temperature it snows rather than rains, as vanilla has it. */
+    static final float SNOW_TEMPERATURE = 0.15F;
+    /** Layers that snowy and other ground keeps out of winter, and at the end of a full one. */
+    private static final int SNOWY_FLOOR = 1;
+    private static final int SNOWY_WINTER_FLOOR = 6;
+    private static final int FLOOR = 0;
+    private static final int WINTER_FLOOR = 4;
+
     private SnowDepth() {}
 
-    /** Whether snow may melt now, outside winter and blizzards. */
+    /**
+     * The depth in layers that melting stops at.
+     *
+     * @param buildup how far winter's snow has built up, from 0 to 1
+     */
+    static int floor(boolean snowy, double buildup) {
+        int low = snowy ? SNOWY_FLOOR : FLOOR;
+        int high = snowy ? SNOWY_WINTER_FLOOR : WINTER_FLOOR;
+        // The margin keeps a sum of many small steps from stopping just short of a whole layer.
+        return low + (int) (buildup * (high - low) + 1.0E-6);
+    }
+
+    /**
+     * Ticks between ordinary winter snow picks, so that a winter of any length adds about as much to any cap.
+     *
+     * @param configured the interval for a winter of one real week and a cap of 8 layers
+     */
+    static int winterLayerInterval(int configured, long winterTicks, int maxLayers) {
+        long interval = configured * winterTicks * LAYERS / (7 * TICKS_PER_REAL_DAY * maxLayers);
+        return (int) Math.max(1, Math.min(Integer.MAX_VALUE, interval));
+    }
+
+    /** The build-up after this many more ticks: it rises through winter and falls during the thaw. */
+    static double buildup(double buildup, boolean winter, long elapsed, double winterTicks, double thawTicks) {
+        double next = winter ? buildup + elapsed / winterTicks : buildup - elapsed / thawTicks;
+        return Math.max(0, Math.min(1, next));
+    }
+
+    /** Whether snow may melt now, between blizzards. */
     static boolean mayMelt(boolean enabled, boolean raining, boolean daytime) {
         return enabled && !raining && daytime;
     }
@@ -58,7 +96,7 @@ public final class SnowDepth {
 
     /**
      * The height of the snow cell to melt next, or -1 for none: the topmost, on the ground or under meltwater still
-     * lying on it. A single layer is never melted.
+     * lying on it.
      *
      * @param ground the space above the highest solid or liquid block, which snow is not
      */
@@ -69,8 +107,7 @@ public final class SnowDepth {
         // No snow on top, so there may be some beneath water it melted into.
         while (y >= 0 && column.meltwater(y)) y--;
         if (y < 0) return -1;
-        int layers = column.layers(y);
-        return layers > 1 || layers == 1 && column.layers(y - 1) > 0 ? y : -1;
+        return column.layers(y) > 0 ? y : -1;
     }
 
     /** Units of water from a cell of snow this many layers deep, keeping this percentage of it. */

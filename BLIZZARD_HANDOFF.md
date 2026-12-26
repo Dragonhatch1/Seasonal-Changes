@@ -108,6 +108,8 @@ A column may be at most 3 layers deeper than its lowest neighbour, unless it is 
 
 ## 7. Melt into water
 
+**Changed since this plan:** snow now melts all year, down to a floor that depends on the biome and rises through winter (snowy biomes 1 to 6 layers, others 0 to 4), then falls during the thaw. A column loses a layer per `winterIntervalTicks` (no water), `intervalTicks` (thaw) or `summerIntervalTicks`. Single layers melt where the floor is 0. See `SnowDepth.floor` and `SnowMelt`. This replaces the "never melt single layers" rule.
+
 - Runs when no blizzard is active, it is not raining, it is daytime, and `melt.enabled` is on.
 - Uses `RainSchedule` with `melt.intervalTicks`, in the same radius as snowfall. Timed by a saved count of melting ticks, not world time: at a one-day interval, columns due at night would never melt.
 - Take the **topmost** snow cell of the column. If it has 2 or more layers, convert that whole cell to the same number of water units with `grid.setAmount`. A snow layer and a water unit are both 1/8 of a block, so the height matches and nothing needs storing.
@@ -199,6 +201,11 @@ Add to `Config.java` in the existing style, with plain descriptions.
 | blizzard.melt | intervalTicks | 24000 |
 | blizzard.melt | waterPercent | 100 |
 | blizzard.melt | maxWaitingCells | 2000 |
+| blizzard.melt | winterIntervalTicks | 72000 |
+| blizzard.melt | summerIntervalTicks | 12000 |
+| season | singleplayerWinterLengthDays (Minecraft days) | 30 |
+| season | serverWinterLengthDays (real days, dedicated servers) | 7 |
+| season | thawHours | 48 |
 | blizzard.cold | enabled / damage | true / true |
 | blizzard.cold | secondsToFreeze | 90 |
 
