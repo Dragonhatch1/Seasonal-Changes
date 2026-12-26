@@ -172,7 +172,18 @@ public class SnowDepthTest {
         assertEquals(500000, SnowDepth.winterLayerInterval(250000, 2 * week, 8));
         assertEquals(125000, SnowDepth.winterLayerInterval(250000, week, 16));
         assertEquals(375000, SnowDepth.winterLayerInterval(250000, 3 * week, 16));
-        assertEquals(1, SnowDepth.winterLayerInterval(1, 1, 160));
+        assertEquals(1200, SnowDepth.winterLayerInterval(1, 1, 160));
+    }
+
+    @Test
+    public void settingTheTimeHardlyCountsAsSleep() {
+        assertEquals(1, SnowDepth.playedShare(24000, 24000), 0);
+        assertEquals(0.75, SnowDepth.playedShare(18000, 24000), 1.0E-9);
+        // A whole day skipped by command.
+        assertEquals(0.5, SnowDepth.playedShare(1, 24000), 0);
+        // The time was set back.
+        assertEquals(1, SnowDepth.playedShare(30000, 24000), 0);
+        assertEquals(1, SnowDepth.playedShare(1, 0), 0);
     }
 
     @Test

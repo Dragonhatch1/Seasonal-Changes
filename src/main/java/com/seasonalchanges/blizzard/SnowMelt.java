@@ -93,7 +93,10 @@ class SnowMelt {
         // Water needs a whole cell to leave from, so it goes all at once, rarely enough to average a layer a pick.
         if (world.rand.nextInt(removable) != 0) return;
         if (removable < cell) {
-            setLayers(world, x, y, z, cell - removable);
+            // Water cannot sink into two or more layers, so it would float here too. Into one it can, but ice never.
+            int left = cell - removable;
+            boolean sinks = left == 1 && world.getBlock(x, y + 1, z) != Blocks.ice;
+            if (sinks || !column.meltwater(y + 1)) setLayers(world, x, y, z, left);
             return;
         }
         // Water on leaves would pour from every tree, so their snow just goes.

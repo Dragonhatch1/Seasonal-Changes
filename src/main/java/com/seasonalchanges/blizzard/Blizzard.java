@@ -52,9 +52,9 @@ public class Blizzard {
             Config.blizzardFadeSeconds * TICKS_PER_SECOND);
         /** Direction the wind blows towards, in radians: 0 is east (+x), a quarter turn is south (+z). */
         double windAngle;
-        /** How hard this storm's wind pushes, rolled when it starts. */
+        /** How hard this storm's wind pushes, rolled when it starts: the longer the storm, the gentler. */
         float windSpeed = MIN_WIND_SPEED;
-        /** How often this storm lays snow, rolled when it starts. See {@link #layerTicks}. */
+        /** How often this storm lays snow, which follows from its wind. See {@link #layerTicks}. */
         int rolledLayerTicks = MAX_LAYER_TICKS;
 
         /** Ticks of melting weather so far, which snowmelt is timed by. See {@link SnowMelt}. */
@@ -63,6 +63,11 @@ public class Blizzard {
         double snowBuildup;
         /** The time of day clock when the build-up was last moved on, or -1 before the first time. */
         long seasonTime = -1;
+        /** Time gone by this winter on a world where sleeping skips it, and how much of that was really played. */
+        long winterPassed;
+        long winterPlayed;
+        /** The share of it played, brought up to date once a day. Ordinary snow is quickened by it. */
+        double playedShare = 1;
 
         /** Ticks between snow layers on a column: the rolled time, unless the config overrides it. */
         int layerTicks() {
@@ -90,6 +95,12 @@ public class Blizzard {
             meltTicks = tag.getLong("meltTicks");
             snowBuildup = tag.getDouble("snowBuildup");
             seasonTime = tag.hasKey("seasonTime") ? tag.getLong("seasonTime") : -1;
+            winterPassed = tag.getLong("winterPassed");
+            winterPlayed = tag.getLong("winterPlayed");
+            // Worlds saved before it had a lower limit may hold less.
+            playedShare = tag.hasKey("playedShare")
+                ? Math.max(SnowDepth.MIN_PLAYED_SHARE, Math.min(1, tag.getDouble("playedShare")))
+                : 1;
         }
 
         @Override
@@ -106,6 +117,9 @@ public class Blizzard {
             tag.setLong("meltTicks", meltTicks);
             tag.setDouble("snowBuildup", snowBuildup);
             tag.setLong("seasonTime", seasonTime);
+            tag.setLong("winterPassed", winterPassed);
+            tag.setLong("winterPlayed", winterPlayed);
+            tag.setDouble("playedShare", playedShare);
         }
     }
 
@@ -139,19 +153,22 @@ public class Blizzard {
     }
 
     /**
-     * Starts a storm that holds at full strength for this many seconds, or a random time from the config for 0. A wind
-     * speed or layer time of 0 rolls one for a new storm and leaves a storm under way as it is.
+     * Starts a storm that holds at full strength for this many seconds, or a random time from the config for 0. For a
+     * new storm, a wind speed of 0 rolls one to suit that length, and a layer time of 0 follows from the speed (see
+     * {@link StormRoll}). For a storm under way, 0 leaves either as it is.
      */
     static void start(World world, int peakSeconds, float windSpeed, int layerTicks) {
         Data data = data(world);
-        if (!data.cycle.active()) {
+        boolean fresh = !data.cycle.active();
+        int seconds = peakSeconds > 0 ? peakSeconds : randomPeakSeconds(world.rand);
+        if (fresh) {
             data.windAngle = world.rand.nextDouble() * Math.PI * 2;
-            data.windSpeed = MIN_WIND_SPEED + world.rand.nextFloat() * (MAX_WIND_SPEED - MIN_WIND_SPEED);
-            data.rolledLayerTicks = MIN_LAYER_TICKS + world.rand.nextInt(MAX_LAYER_TICKS - MIN_LAYER_TICKS + 1);
+            float length = StormRoll.length(seconds, Config.blizzardMinPeakSeconds, Config.blizzardMaxPeakSeconds);
+            data.windSpeed = StormRoll.windSpeed(length, world.rand.nextFloat());
         }
         if (windSpeed > 0) data.windSpeed = windSpeed;
         if (layerTicks > 0) data.rolledLayerTicks = layerTicks;
-        int seconds = peakSeconds > 0 ? peakSeconds : randomPeakSeconds(world.rand);
+        else if (fresh) data.rolledLayerTicks = StormRoll.layerTicks(data.windSpeed);
         data.cycle.start(seconds * TICKS_PER_SECOND);
 
         // The storm needs the weather on. Vanilla sends the rain to clients itself.

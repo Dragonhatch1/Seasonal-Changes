@@ -65,7 +65,7 @@ New package `com.seasonalchanges.blizzard`. Names are suggestions.
 - **Start:** when `worldInfo.isRaining()` goes from false to true, roll `chancePercent`. Read the `WorldInfo` flag, not `world.isRaining()`, which lags because it waits for rain strength to pass 0.2.
 - **Keep it snowing:** at the start call `setRaining(true)`, and raise `setRainTime` to at least the time left in the storm. Vanilla then syncs the rain itself.
 - **End early:** if the `WorldInfo` rain flag turns off (sleep, `/weather clear`, `/toggledownfall`), go straight to `FADING`. Never turn rain back on.
-- **Wind:** pick one angle per storm and drift it slowly. Roll one speed per storm, from 1 to 8, which scales the push. Send both with the intensity. Also roll the snow layer interval per storm, 1000 to 5000 ticks.
+- **Wind:** pick one angle per storm and drift it slowly. Roll one speed per storm, from 1 to 8, which scales the push. Send both with the intensity. `StormRoll` decides in this order: length, then a speed to suit it (the shortest storms 5 to 8, the longest 1 to 4), then the snow layer interval from the speed (1000 ticks at speed 8, 5000 at speed 1).
 - **Sync:** one small packet (target intensity, wind angle, wind speed) on phase changes, every 100 ticks during a storm, and on login, respawn and dimension change. Send 0 outside the overworld. The client eases towards the target each tick. Never send every tick.
 - Reset the client values on disconnect, or the next world opens in a whiteout.
 - **Command:** `/blizzard start [seconds] [speed] [layer ticks] | stop | status`, permission level 2. `status` shows phase, intensity, time left, wind, columns changed per tick, and milliseconds per tick.
@@ -188,7 +188,7 @@ Add to `Config.java` in the existing style, with plain descriptions.
 |---|---|---|
 | blizzard | enabled | true |
 | blizzard | chancePercent (per snowfall or rain) | 25 |
-| blizzard | minPeakSeconds / maxPeakSeconds | 300 / 600 |
+| blizzard | minPeakSeconds / maxPeakSeconds | 300 / 1200 |
 | blizzard | buildSeconds / fadeSeconds | 45 / 60 |
 | blizzard | fogDistance | 16 |
 | blizzard | snowflakes (client only, also in Mods > Config) | 4000 |

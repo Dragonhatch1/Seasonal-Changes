@@ -35,6 +35,13 @@ public final class SnowDepth {
     private static final int LAYERS = 8;
     static final long TICKS_PER_MINECRAFT_DAY = 24000;
     static final long TICKS_PER_REAL_DAY = 24 * 60 * 60 * 20;
+    /** Fewest ticks between ordinary snow picks: a short winter or a high cap would otherwise snow without a pause. */
+    static final int MIN_WINTER_LAYER_TICKS = 1200;
+    /**
+     * Least share of winter counted as played. Sleeping every night leaves a little more than this, so anything lower
+     * comes from setting the time.
+     */
+    static final double MIN_PLAYED_SHARE = 0.5;
     /** Snow this deep stops the wind: more than half a block. */
     private static final int WINDBREAK_LAYERS = 5;
 
@@ -70,13 +77,20 @@ public final class SnowDepth {
     }
 
     /**
-     * Ticks between ordinary winter snow picks, so that a winter of any length adds about as much to any cap.
+     * Ticks between ordinary winter snow picks, so that a winter of any length adds about as much to any cap,
+     * down to {@link #MIN_WINTER_LAYER_TICKS}.
      *
      * @param configured the interval for a winter of one real week and a cap of 8 layers
      */
     static int winterLayerInterval(int configured, long winterTicks, int maxLayers) {
         long interval = configured * winterTicks * LAYERS / (7 * TICKS_PER_REAL_DAY * maxLayers);
-        return (int) Math.max(1, Math.min(Integer.MAX_VALUE, interval));
+        return (int) Math.max(MIN_WINTER_LAYER_TICKS, Math.min(Integer.MAX_VALUE, interval));
+    }
+
+    /** The share of the time gone by that was really played, from {@link #MIN_PLAYED_SHARE} to 1. */
+    static double playedShare(long played, long passed) {
+        if (passed <= 0) return 1;
+        return Math.max(MIN_PLAYED_SHARE, Math.min(1, played / (double) passed));
     }
 
     /** The build-up after this many more ticks: it rises through winter and falls during the thaw. */

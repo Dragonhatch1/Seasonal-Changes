@@ -82,7 +82,7 @@ public class Avalanches {
     private static long laid;
     private static long swallowed;
     private static long destroyed;
-    /** Cost of the ticks that moved snow. */
+    /** Cost of the ticks that let slopes go or moved snow. */
     private static long ticks;
     private static long nanos;
     private static long worst;
@@ -93,13 +93,17 @@ public class Avalanches {
             || event.world.provider.dimensionId != 0) return;
         if (pending.isEmpty() && running.isEmpty()) return;
 
+        long started = System.nanoTime();
+        boolean worked = !running.isEmpty();
         for (Iterator<Pending> waiting = pending.iterator(); waiting.hasNext();) {
             Pending next = waiting.next();
             if (--next.ticks > 0) continue;
             waiting.remove();
             release(next);
+            worked = true;
         }
-        move();
+        move(started);
+        if (worked) record(System.nanoTime() - started);
         for (Running next : running) {
             if (next.caught != null && !SlideVictims.carry(next.world, next.slide, next.caught)) next.caught = null;
             if (next.age++ % TELL_TICKS == 0) tellFront(next);
@@ -296,10 +300,9 @@ public class Avalanches {
         running.add(next);
     }
 
-    /** Moves the slides that are due, sharing the time budget. A step that does not fit carries over. */
-    private static void move() {
+    /** Moves the slides that are due, in what is left of the tick's budget. A step that does not fit carries over. */
+    private static void move(long started) {
         if (running.isEmpty()) return;
-        long started = System.nanoTime();
         long deadline = started + Config.avalancheBudgetMillis * 1000000L;
 
         for (Running next : running) {
@@ -322,8 +325,9 @@ public class Avalanches {
         // Takes turns at going first.
         running.add(running.remove(0));
         retire();
+    }
 
-        long spent = System.nanoTime() - started;
+    private static void record(long spent) {
         ticks++;
         nanos += spent;
         worst = Math.max(worst, spent);
@@ -440,7 +444,7 @@ public class Avalanches {
         lines.add(
             String.format(
                 Locale.ROOT,
-                "Over %d ticks of movement: %.3f ms a tick, worst %.3f ms.",
+                "Over %d ticks of release and movement: %.3f ms a tick, worst %.3f ms.",
                 ticks,
                 ticks == 0 ? 0 : nanos / 1e6 / ticks,
                 worst / 1e6));

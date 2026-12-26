@@ -32,7 +32,7 @@ public final class Config {
 
     public static boolean blizzardEnabled = true;
     public static int blizzardMinPeakSeconds = 300;
-    public static int blizzardMaxPeakSeconds = 600;
+    public static int blizzardMaxPeakSeconds = 1200;
     public static int blizzardBuildSeconds = 45;
     public static int blizzardFadeSeconds = 60;
 
@@ -256,7 +256,7 @@ public final class Config {
             blizzardMaxPeakSeconds,
             1,
             86400,
-            "Longest time a blizzard stays at full strength, in seconds. Below minPeakSeconds, minPeakSeconds is used.");
+            "Longest time a blizzard stays at full strength, in seconds. Below minPeakSeconds, minPeakSeconds is used. Between the two, longer blizzards have weaker wind and slower snow.");
         blizzardBuildSeconds = configuration.getInt(
             "buildSeconds",
             "blizzard",
@@ -333,7 +333,7 @@ public final class Config {
             seasonWinterLayerIntervalTicks,
             1,
             1728000,
-            "Ticks of ordinary winter snowfall between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second. This is for a winter of 7 real days and a layer cap of 8: it is scaled automatically to the winter length below and blizzard.snow maxLayers, so changing those needs no change here.");
+            "Ticks of ordinary winter snowfall between picks of each column, each pick adding a layer (two in a drift). 20 ticks = 1 second. This is for a winter of 7 real days and a layer cap of 8: it is scaled automatically to the winter length below and blizzard.snow maxLayers, so changing those needs no change here. The scaled time is never less than 1200.");
 
         seasonWinterLengthMinecraftDays = configuration.getInt(
             "singleplayerWinterLengthDays",
@@ -517,7 +517,7 @@ public final class Config {
             "blizzard.snow",
             "overrideLayerInterval",
             false,
-            "Use overrideLayerIntervalTicks for every blizzard instead of a random 1000 to 5000. For slower computers. On a server, its setting applies.");
+            "Use overrideLayerIntervalTicks for every blizzard instead of 1000 to 5000 by wind speed. For slower computers. On a server, its setting applies.");
         property.setLanguageKey("seasonalchanges.config.overrideLayerInterval");
         return property;
     }

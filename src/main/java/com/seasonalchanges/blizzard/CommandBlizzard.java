@@ -18,7 +18,8 @@ import com.seasonalchanges.Season;
  * Starts, stops and shows the blizzard:
  * <ul>
  * <li>/blizzard start [seconds] [speed] [layer ticks]: starts one, holding at full strength for that long with that
- * wind speed and time between snow layers. 0 in any place picks at random.</li>
+ * wind speed and time between snow layers. For a new storm, 0 rolls the length, rolls a speed to suit the length, and
+ * takes the layer ticks that go with the speed.</li>
  * <li>/blizzard stop: fades it out</li>
  * <li>/blizzard status: phase, strength, time left and wind</li>
  * </ul>

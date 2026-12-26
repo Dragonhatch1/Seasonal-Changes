@@ -889,7 +889,7 @@ public class SeaLevel {
         if (cached != null && !stale) return cached;
 
         // Inland the sea never asks.
-        if (!hasSea(state.joined.get(key))) {
+        if (!hasSea(state.joined.get(key), grid, chunk)) {
             byte[] none = new byte[COLUMNS];
             state.spills.put(key, none);
             return none;
@@ -917,8 +917,15 @@ public class SeaLevel {
         return spill;
     }
 
-    private static boolean hasSea(byte[] joined) {
-        for (byte column : joined) if (column != 0) return true;
+    /** Whether any column can belong to the sea: joined to it, or ocean or beach, which a raised sea also covers. */
+    private static boolean hasSea(byte[] joined, VanillaWaterGrid grid, Chunk chunk) {
+        int originX = chunk.xPosition << 4;
+        int originZ = chunk.zPosition << 4;
+        for (int column = 0; column < COLUMNS; column++) {
+            if (joined[column] != 0 || isSeaBiome(grid.biomeAt(originX + (column & 15), originZ + (column >> 4)))) {
+                return true;
+            }
+        }
         return false;
     }
 
