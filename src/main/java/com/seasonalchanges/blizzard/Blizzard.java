@@ -37,8 +37,8 @@ public class Blizzard {
     private static final double WIND_TURN = 0.005;
     static final float MIN_WIND_SPEED = 1;
     static final float MAX_WIND_SPEED = 8;
-    static final int MIN_LAYER_TICKS = 200;
-    static final int MAX_LAYER_TICKS = 3600;
+    static final int MIN_LAYER_TICKS = 1000;
+    static final int MAX_LAYER_TICKS = 5000;
 
     private static SimpleNetworkWrapper network;
 

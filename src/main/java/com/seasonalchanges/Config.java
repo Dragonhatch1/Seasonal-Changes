@@ -63,7 +63,7 @@ public final class Config {
     public static boolean avalancheEnabled = true;
     public static int avalancheNaturalChancePercent = 2;
     public static int avalanchePlayerChancePercent = 8;
-    public static int avalancheNoiseChancePercent = 15;
+    public static int avalancheNoiseChancePercent = 8;
     /** Client only: whether a player's noise is shown, and whether as the bar rather than the ripples. */
     public static boolean avalancheShowNoise = true;
     public static boolean avalancheNoiseBar = false;
@@ -476,7 +476,7 @@ public final class Config {
             "blizzard.snow",
             "overrideLayerInterval",
             false,
-            "Use overrideLayerIntervalTicks for every blizzard instead of a random 200 to 3600. For slower computers. On a server, its setting applies.");
+            "Use overrideLayerIntervalTicks for every blizzard instead of a random 1000 to 5000. For slower computers. On a server, its setting applies.");
         property.setLanguageKey("seasonalchanges.config.overrideLayerInterval");
         return property;
     }
