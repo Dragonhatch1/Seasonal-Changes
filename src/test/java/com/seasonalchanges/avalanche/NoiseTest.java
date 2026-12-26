@@ -88,6 +88,55 @@ public class NoiseTest {
         assertNull(Noise.above(hill(16), -15, 0, 64));
     }
 
+    /** Flat ground, snowed on only where x is at least {@code from}. */
+    private static SnowGround snowedFrom(final int from) {
+        final SnowGround flat = hill(0);
+        return new SnowGround() {
+
+            @Override
+            public int ground(int x, int z) {
+                return 64;
+            }
+
+            @Override
+            public int snow(int x, int z) {
+                return x >= from ? 4 : 0;
+            }
+
+            @Override
+            public boolean holds(int x, int z) {
+                return flat.holds(x, z);
+            }
+
+            @Override
+            public boolean swallows(int x, int z) {
+                return flat.swallows(x, z);
+            }
+
+            @Override
+            public int trunksNear(int x, int z, int radius) {
+                return 0;
+            }
+
+            @Override
+            public int take(int x, int z, int layers) {
+                return 0;
+            }
+
+            @Override
+            public int give(int x, int z, int layers) {
+                return 0;
+            }
+        };
+    }
+
+    @Test
+    public void halfTheSurroundingsNeedSnow() {
+        // 15 of the 24 spots have x of 0 or more, 9 have x above 0.
+        assertTrue(Noise.snowAbout(snowedFrom(0), 0, 0));
+        assertFalse(Noise.snowAbout(snowedFrom(1), 0, 0));
+    }
+
     @Test
     public void thinSnowIsLeftAlone() {
         assertNull(Noise.above(hill(2), 30, 0, 64));

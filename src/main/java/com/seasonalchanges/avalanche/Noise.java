@@ -30,6 +30,8 @@ final class Noise {
     private static final double FACING = 0.7;
     /** Layers that count as snow lying nearby. */
     private static final int SNOWY = 4;
+    /** How many of the 24 spots looked at around a player need it: half. */
+    private static final int SNOWY_SPOTS = 12;
     private static final int[][] WAYS = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 },
         { 1, -1 } };
 
@@ -48,15 +50,15 @@ final class Noise {
         return Math.max(0, (noise - LOUD) / (MAX - LOUD));
     }
 
-    /** Whether there is snow here or around, so that noise is worth showing and acting on. */
+    /** Whether enough snow lies around for noise to be worth showing and acting on. */
     static boolean snowAbout(SnowGround ground, int x, int z) {
-        if (ground.snow(x, z) > 0) return true;
+        int snowy = 0;
         for (int[] way : WAYS) {
             for (int away = NEAREST; away <= NEAREST * 3; away += NEAREST) {
-                if (ground.snow(x + way[0] * away, z + way[1] * away) >= SNOWY) return true;
+                if (ground.snow(x + way[0] * away, z + way[1] * away) >= SNOWY) snowy++;
             }
         }
-        return false;
+        return snowy >= SNOWY_SPOTS;
     }
 
     /** The most unstable slope higher than these feet that would come down towards them, or null. */

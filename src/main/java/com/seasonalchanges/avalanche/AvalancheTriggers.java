@@ -56,7 +56,7 @@ public class AvalancheTriggers {
     private static final int SNOWBALL_SEARCH = 4;
     private static final int SNOWBALL_SAMPLE = 2;
     /** The chance a snowball sets off a fully unstable slope. */
-    private static final float SNOWBALL_CHANCE = 0.08F;
+    private static final float SNOWBALL_CHANCE = 0.01F;
 
     private static final String LAST_X = "seasonalchangesWalkX";
     private static final String LAST_Z = "seasonalchangesWalkZ";
